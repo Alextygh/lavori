@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Potere d’acquisto e costo della vita</title>
+<style>
+  body { background: white; color: black; font-family: sans-serif; }
+  select { width: 100%; padding: 8px; font-size: 1rem; }
+  table { border-collapse: collapse; width: 100%; margin-top: 16px; }
+  th, td { border: 1px solid #ccc; padding: 6px; }
+</style>
+</head>
+<body>
+
+<h1>Potere d’acquisto e costo della vita</h1>
+
+<select id="scelta"></select>
+<canvas id="grafico"></canvas>
+<table id="tabella"></table>
+
+<script type="application/json" id="dati">
+[
+  {
+    "title": "Salari reali per categoria – Italia",
+    "unit": "indice, 1975 = 100",
+    "labels": ["1975", "1985", "1995", "2005", "2015", "2025"],
+    "series": [
+      { "name": "Operai", "values": [100, 128, 140, 145, 148, 140] },
+      { "name": "Impiegati", "values": [100, 130, 145, 150, 152, 146] },
+      { "name": "Quadri", "values": [100, 128, 148, 158, 160, 154] },
+      { "name": "Dirigenti", "values": [100, 125, 150, 165, 168, 162] }
+    ]
+  },
+  {
+    "title": "Prezzi dei beni primari – Italia",
+    "unit": "indice nominale, 1975 = 100",
+    "labels": ["1975", "1985", "1995", "2005", "2015", "2025"],
+    "series": [
+      { "name": "Borsa della spesa", "values": [100, 330, 560, 740, 900, 1080] },
+      { "name": "Affitti", "values": [100, 300, 620, 900, 1250, 1500] },
+      { "name": "Trasporti", "values": [100, 340, 600, 850, 1050, 1250] }
+    ]
+  },
+  {
+    "title": "Salari reali per target – Italia (dal 2005)",
+    "unit": "indice, 2005 = 100",
+    "labels": ["2005", "2010", "2015", "2020", "2025"],
+    "series": [
+      { "name": "Nativi italiani", "values": [100, 100, 99, 100, 95] },
+      { "name": "Seconda generazione", "values": [100, 97, 95, 96, 92] },
+      { "name": "Nati all’estero", "values": [100, 95, 92, 93, 89] },
+      { "name": "Età 18–34", "values": [100, 96, 93, 94, 90] },
+      { "name": "Età 35–54", "values": [100, 101, 100, 101, 96] },
+      { "name": "Età 55+", "values": [100, 103, 104, 105, 100] }
+    ]
+  },
+  {
+    "title": "Salari reali medi – confronto europeo",
+    "unit": "indice, 1975 = 100",
+    "labels": ["1975", "1985", "1995", "2005", "2015", "2025"],
+    "series": [
+      { "name": "Italia", "values": [100, 128, 142, 147, 150, 142] },
+      { "name": "Germania", "values": [100, 112, 128, 138, 152, 160] },
+      { "name": "Francia", "values": [100, 125, 148, 162, 178, 182] },
+      { "name": "Spagna", "values": [100, 110, 135, 145, 150, 152] }
+    ]
+  }
+]
+</script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+  const dati = JSON.parse(document.getElementById("dati").textContent);
+  const colori = ["blue", "orange", "green", "purple", "gold", "crimson"];
+  const scelta = document.getElementById("scelta");
+  let grafico;
+
+  dati.forEach((d, i) => scelta.add(new Option(d.title, i)));
+
+  function mostra() {
+    const d = dati[scelta.value];
+
+    if (grafico) grafico.destroy();
+    grafico = new Chart(document.getElementById("grafico"), {
+      type: "line",
+      data: {
+        labels: d.labels,
+        datasets: d.series.map((s, i) => ({
+          label: s.name,
+          data: s.values,
+          borderColor: colori[i],
+          backgroundColor: colori[i]
+        }))
+      },
+      options: {
+        animation: false,
+        plugins: { legend: { onClick: null } },
+        scales: { y: { title: { display: true, text: d.unit } } }
+      }
+    });
+
+    let html = "<tr><th>Anno</th>";
+    d.series.forEach(s => html += "<th>" + s.name + "</th>");
+    html += "</tr>";
+    d.labels.forEach((anno, r) => {
+      html += "<tr><td>" + anno + "</td>";
+      d.series.forEach(s => html += "<td>" + s.values[r] + "</td>");
+      html += "</tr>";
+    });
+    document.getElementById("tabella").innerHTML = html;
+  }
+
+  scelta.addEventListener("change", mostra);
+  mostra();
+</script>
+
+</body>
+</html>
