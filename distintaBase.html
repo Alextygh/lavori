@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <title>Distinta Base</title>
+</head>
+<body>
+    <h1>Calcolo Distinta Base</h1>
+    <input type="file" id="fileInput" accept=".json">
+    <br><br>
+    <h2 id="titoloProdotto"></h2>
+    <div id="contenitoreTabella"></div>
+
+    <script>
+        document.getElementById('fileInput').addEventListener('change', function(event) {
+            var file = event.target.files[0];
+            if (!file) {
+                return;
+            }
+
+            var reader = new FileReader();
+            reader.onload = function(e) {
+                var dati = JSON.parse(e.target.result);
+                mostraTabella(dati);
+            };
+            reader.readAsText(file);
+        });
+
+        function mostraTabella(dati) {
+            document.getElementById('titoloProdotto').textContent = "Prodotto: " + dati.prodotto;
+
+            var contenitore = document.getElementById('contenitoreTabella');
+            contenitore.innerHTML = '';
+
+            var tabella = document.createElement('table');
+            tabella.border = '1';
+
+            var intestazione = document.createElement('tr');
+            var colonne = ['Codice', 'Descrizione', 'Quantita', 'Unita', 'Prezzo unitario', 'Costo totale riga', 'Note'];
+            
+            for (var i = 0; i < colonne.length; i++) {
+                var th = document.createElement('th');
+                th.textContent = colonne[i];
+                intestazione.appendChild(th);
+            }
+            tabella.appendChild(intestazione);
+
+            var totaleComplessivo = 0;
+
+            for (var j = 0; j < dati.componenti.length; j++) {
+                var comp = dati.componenti[j];
+                var costoRiga = comp.quantita * comp.prezzo;
+                totaleComplessivo += costoRiga;
+
+                var riga = document.createElement('tr');
+
+                var valori = [
+                    comp.codice,
+                    comp.descrizione,
+                    comp.quantita,
+                    comp.unita,
+                    comp.prezzo.toFixed(2) + ' EUR',
+                    costoRiga.toFixed(2) + ' EUR',
+                    comp.note ? comp.note : ''
+                ];
+
+                for (var k = 0; k < valori.length; k++) {
+                    var td = document.createElement('td');
+                    td.textContent = valori[k];
+                    riga.appendChild(td);
+                }
+
+                tabella.appendChild(riga);
+            }
+
+            var rigaTotale = document.createElement('tr');
+            var tdEtichetta = document.createElement('td');
+            tdEtichetta.colSpan = 5;
+            tdEtichetta.textContent = 'TOTALE COMPLESSIVO';
+            tdEtichetta.style.fontWeight = 'bold';
+            rigaTotale.appendChild(tdEtichetta);
+
+            var tdTotale = document.createElement('td');
+            tdTotale.textContent = totaleComplessivo.toFixed(2) + ' EUR';
+            tdTotale.style.fontWeight = 'bold';
+            rigaTotale.appendChild(tdTotale);
+
+            var tdVuoto = document.createElement('td');
+            rigaTotale.appendChild(tdVuoto);
+
+            tabella.appendChild(rigaTotale);
+            contenitore.appendChild(tabella);
+        }
+    </script>
+</body>
+</html>
