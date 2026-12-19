@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">   <!-- fortnite.gg blocks images when the request says it comes from another site -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fortnite Multiverse</title>
 <style>
@@ -670,6 +671,11 @@ window.addEventListener("storage", e => {   // live update when the editor saves
   if (e.key === KEY || e.key === null) { FRANCHISES = load(); $("drawer").classList.remove("open"); build(); applyFilter(); }
 });
 
+// If an image fails to load, retry once through a free image proxy (wsrv.nl) before giving up
+function fb(im) {
+  if (im.dataset.t) { im.removeAttribute("onerror"); return; }
+  im.dataset.t = 1; im.src = "https://wsrv.nl/?url=" + encodeURIComponent(im.src);
+}
 async function getImage(f) {
   if (f.img) return f.img;
   if (wikiImg[f.wiki]) return wikiImg[f.wiki];
@@ -684,7 +690,7 @@ function fillImage(el, f) {
   getImage(f).then(src => {
     if (!src) { el.innerHTML = `<span>${f.name}</span>`; return; }
     const img = new Image(); img.alt = f.name; img.title = f.name; img.src = src;
-    img.onerror = () => el.innerHTML = `<span>${f.name}</span>`;
+    img.onerror = () => { if (img.dataset.t) el.innerHTML = `<span>${f.name}</span>`; else fb(img); };
     el.innerHTML = ""; el.appendChild(img);
   });
 }
@@ -825,7 +831,7 @@ $("wrap").addEventListener("wheel", e => { if (e.ctrlKey) { e.preventDefault(); 
 function cardHTML(it) {
   const [name, icon, link] = it;
   const href = link || "https://fortnite.gg/cosmetics?q=" + encodeURIComponent(name);
-  const pic = icon ? `<img src="${icon}" alt="${name}" loading="lazy">` : `<div class="ph">${name[0]}</div>`;
+  const pic = icon ? `<img src="${icon}" alt="${name}" loading="lazy" onerror="fb(this)">` : `<div class="ph">${name[0]}</div>`;
   return `<a class="card" href="${href}" target="_blank" rel="noopener">${pic}<div>${name}</div></a>`;
 }
 function section(title, list) {
@@ -915,7 +921,7 @@ function renderList() {
     const a = document.createElement("a");
     a.href = it.link || "https://fortnite.gg/cosmetics?q=" + encodeURIComponent(it.name); a.target = "_blank"; a.rel = "noopener";
     const ph = document.createElement("div"); ph.className = "ph"; ph.textContent = it.name[0];
-    if (it.icon) { const im = new Image(); im.loading = "lazy"; im.alt = it.name; im.src = it.icon; im.onerror = () => im.replaceWith(ph); a.append(im); } else a.append(ph);
+    if (it.icon) { const im = new Image(); im.loading = "lazy"; im.alt = it.name; im.src = it.icon; im.onerror = () => { if (im.dataset.t) im.replaceWith(ph); else fb(im); }; a.append(im); } else a.append(ph);
     const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = it.name; a.append(nm);
     const fr = document.createElement("button"); fr.className = "fr"; fr.textContent = it.f.name; fr.title = it.f.name + " · " + it.f.tag; fr.onclick = () => openFranchise(it.f);
     const kd = document.createElement("small"); kd.textContent = it.kind;
