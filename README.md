@@ -63,6 +63,12 @@ This map powered by OpenStreetMap lets you choose a location on the map (or use 
 A popular European board game, I scanned my physical copy from the 80's. You can play it locally, give it a shot, it's fun.
 It's a luck based game.
 
+### [Flag Wars](https://alextygh.github.io/lavori/Flag%20Wars.html)
+Make countries fight against one another to see who's flag will control all the world.
+
+### [Fortnite Multiverse](https://alextygh.github.io/lavori/fortnite-multiverse.html)
+I'm a big fan of Fortnite, so I decided to make a website about it. This is every collab that is in Fortnite. It counts only skins and sidekicks; it doesn't count mash-ups (original Fortnite skins mashed up with a collab one) or duplicate characters. All data taken from [Fortnite.gg](fortnite.gg).
+
 ### [Google](https://alextygh.github.io/lavori/google.html)
 You know, huh, Google? The search engine? The one you used to get here (probably)? Yeah, I just copied Google's frontpage. Funny enough, only the search engine doesn't work, everything else does.
 
@@ -106,6 +112,7 @@ Some pages are fan-made and use names, characters or data that belong to other p
 - **Chessverse**: uses [Stockfish](https://stockfishchess.org/), which is free software under the [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html). Game styles are based on games played on [Lichess](https://lichess.org/). The names of the opponents belong to their respective owners.
 - **Duckapedia**: Hitman: World of Assassination and its rubber ducks are © & ™ IO Interactive A/S. Hitman is a trademark of IO Interactive.
 - **Emergency Map**: map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/).
+- **Fortnite Multiverse**: Fortnite © Epic Games. All other franchises, characters and logos belong to their respective owners.
 - **Game of the Goose**: This specific copy is made by Ravensburger. W. Schmidt. Design: Ravensburger / W. Scheit. Photo: Fotostudio Rhomberg / Clive Davis. © 1998 Ravensburger Spieleverlag.
 - **Google**: Google and the Google logo are trademarks of Google LLC. This page is only a non-functional imitation of the front page.
 - **Louie's Cookbook**: Pikmin, Louie and every Pikmin enemy are © & ™ Nintendo.
