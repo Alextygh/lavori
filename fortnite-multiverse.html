@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fortnite Multiverse</title>
+<style>
+  :root { --bg:#0b0e1a; --panel:#141830; --text:#eef1ff; --muted:#8b93b8; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,sans-serif; height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+  header { padding:10px 14px; display:flex; gap:10px; flex-wrap:wrap; align-items:center; background:var(--panel); z-index:5; }
+  #search { flex:1; min-width:200px; padding:9px 12px; border-radius:10px; border:1px solid #2a3060; background:#0b0e1a; color:var(--text); font-size:15px; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { border:2px solid var(--c); color:var(--text); background:transparent; border-radius:20px; padding:4px 10px; font-size:12px; cursor:pointer; }
+  .chip.on { background:var(--c); color:#000; font-weight:600; }
+  #results { position:absolute; top:52px; left:14px; width:min(420px,90vw); background:var(--panel); border-radius:10px; max-height:50vh; overflow:auto; z-index:20; display:none; box-shadow:0 8px 30px #000a; }
+  #results div { padding:8px 12px; cursor:pointer; font-size:14px; }
+  #results div:hover { background:#1f2547; }
+  #results small { color:var(--muted); }
+  #wrap { flex:1; overflow:auto; position:relative; }
+  #map { position:relative; }
+  svg#lines { position:absolute; inset:0; pointer-events:none; }
+  .node { position:absolute; left:0; top:0; will-change:transform; transform:translate(-50%,-50%); cursor:grab; display:flex; align-items:center; justify-content:center; transition:opacity .2s; user-select:none; touch-action:none; }
+  .node img { width:100%; height:100%; object-fit:contain; pointer-events:none; filter:drop-shadow(0 0 3px #fff) drop-shadow(0 0 8px var(--c)); transition:scale .15s; }
+  .node:hover img { scale:1.15; }
+  .node span { color:#fff; font-weight:700; font-size:14px; text-align:center; text-shadow:0 0 8px var(--c); pointer-events:none; }
+  .node.dim { opacity:.12; }
+  @keyframes float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-8px); } }
+  #center { width:170px; height:170px; --c:#7b61ff; }
+  #reality { position:absolute; left:0; top:0; transform:translate(-50%,0); font-size:12px; letter-spacing:2px; color:var(--muted); pointer-events:none; }
+  #wrap { cursor:grab; display:flex; }
+  #stage { margin:auto; flex:none; position:relative; }
+  #map { transform-origin:0 0; }
+  #zoom { position:fixed; right:14px; bottom:14px; display:flex; flex-direction:column; gap:6px; z-index:10; }
+  #zoom button { width:42px; height:42px; border-radius:10px; border:1px solid #2a3060; background:var(--panel); color:var(--text); font-size:22px; cursor:pointer; }
+  #zoom button:hover { background:#1f2547; }
+  #listview { display:none; flex:1; overflow:auto; }
+  #lbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:12px 14px 0; }
+  #lbar select { background:var(--panel); color:var(--text); border:1px solid #2a3060; border-radius:8px; padding:7px 10px; font-size:13px; }
+  #count { color:var(--muted); font-size:13px; margin-left:auto; }
+  #lgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:10px; padding:14px; }
+  .li a { color:inherit; text-decoration:none; display:block; }
+  .li .nm { margin:6px 0 6px; font-weight:600; font-size:12px; word-break:break-word; }
+  .li .fr { border:0; border-left:4px solid var(--c); background:#1f2547; color:var(--text); border-radius:6px; padding:3px 6px; font-size:11px; cursor:pointer; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .li small { display:block; color:var(--muted); margin-top:4px; }
+  #drawer { position:fixed; top:0; right:0; height:100%; width:min(400px,100vw); background:var(--panel); box-shadow:-8px 0 30px #000a; transform:translateX(105%); transition:transform .25s; z-index:30; overflow:auto; padding:16px; }
+  #drawer.open { transform:none; }
+  #close { float:right; background:none; border:0; color:var(--text); font-size:26px; cursor:pointer; }
+  .hd { display:flex; align-items:center; gap:12px; margin-bottom:6px; }
+  .hd .node { position:static; transform:none; width:90px; height:90px; cursor:default; flex:none; }
+  .tag { display:inline-block; padding:2px 10px; border-radius:12px; color:#000; font-size:12px; font-weight:700; }
+  h3 { margin:18px 0 8px; color:var(--muted); font-size:13px; letter-spacing:1px; text-transform:uppercase; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; }
+  .card { background:#0b0e1a; border-radius:10px; padding:8px; text-align:center; text-decoration:none; color:var(--text); font-size:12px; }
+  .card:hover { outline:2px solid #7b61ff; }
+  .card img, .card .ph { width:100%; aspect-ratio:1; object-fit:cover; border-radius:8px; background:#1f2547; display:flex; align-items:center; justify-content:center; font-size:28px; }
+  .empty { color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="chips"><button class="chip on" id="vmap" style="--c:#7b61ff">Map</button><button class="chip" id="vlist" style="--c:#7b61ff">Characters</button></div>
+  <input id="search" placeholder="Search franchises, characters, sidekicks…" autocomplete="off">
+  <div class="chips" id="chips"></div>
+</header>
+<div id="results"></div>
+<div id="wrap"><div id="stage"><div id="map"><svg id="lines"></svg></div></div></div>
+<div id="listview">
+  <div id="lbar">
+    <select id="sort">
+      <option value="az">Name A → Z</option><option value="za">Name Z → A</option>
+      <option value="fa">Franchise A → Z</option><option value="fz">Franchise Z → A</option>
+      <option value="tag">Universe (tag)</option><option value="kind">Skins first</option>
+      <option value="rand">Shuffle</option>
+    </select>
+    <select id="ltype"><option value="all">Skins + sidekicks</option><option value="Skin">Skins only</option><option value="Sidekick">Sidekicks only</option></select>
+    <span id="count"></span>
+  </div>
+  <div id="lgrid"></div>
+</div>
+<div id="zoom"><button id="zin" title="Zoom in">+</button><button id="zout" title="Zoom out">−</button><button id="zfit" title="Fit & center">⤢</button></div>
+<aside id="drawer"></aside>
+
+<script>
+/* =====================================================================
+   HOW TO ADD STUFF
+   Add one block to FRANCHISES. That's it.
+
+   {
+     name: "Star Wars",          // used for search + fallback text
+     wiki: "Star_Wars",          // Wikipedia page title (from the URL: en.wikipedia.org/wiki/THIS_PART)
+     tag:  "Star Wars",          // ONE of the TAGS below
+     skins:     [ ["Darth Vader"], ["Rey", "ICON_URL", "LINK_URL"] ],
+     sidekicks: [ ["Grogu"] ]
+   }
+
+   Each skin/sidekick = [ "Name", "icon image URL" (optional), "link URL" (optional) ]
+   - Icon: right-click the item's picture on Fortnite.gg > "Copy image address"
+   - Link: the item's page on Fortnite.gg. If left out, it links to a Fortnite.gg search.
+   Optional per franchise: img: "URL" to override the Wikipedia image.
+   ===================================================================== */
+
+const TAGS = {
+  "Star Wars":      "#ffe81f",
+  "Marvel":         "#ed1d24",
+  "DC":             "#2e8bff",
+  "Icon":           "#25e0d0",
+  "Gaming Legends": "#a66bff",
+  "Cinema":         "#ff9f1c",
+  "Others":         "#9aa4b2"
+};
+
+const BUILTIN = [
+  { name:"Star Wars", wiki:"Star_Wars", tag:"Star Wars",
+    skins:[["212TH BATTALION TROOPER","https://fortnite.gg/img/items/9548/icon.png?11","https://fortnite.gg/cosmetics?id=9548"],["501ST TROOPER","https://fortnite.gg/img/items/9544/icon.png?10","https://fortnite.gg/cosmetics?id=9544"],["AHSOKA TANO","https://fortnite.gg/img/items/10095/icon.png?6","https://fortnite.gg/cosmetics?id=10095"],["AHSOKA TANO (CLONE WARS)","https://fortnite.gg/img/items/22864/icon.png?2","https://fortnite.gg/cosmetics?id=22864"],["AHSOKA'S CLONE TROOPER","https://fortnite.gg/img/items/9546/icon.png?9","https://fortnite.gg/cosmetics?id=9546"],["ANAKIN SKYWALKER","https://fortnite.gg/img/items/9521/icon.png?12","https://fortnite.gg/cosmetics?id=9521"],["ANAKIN SKYWALKER (CLONE WARS)","https://fortnite.gg/img/items/22863/icon.png?2","https://fortnite.gg/cosmetics?id=22863"],["AWR TROOPER","https://fortnite.gg/img/items/12220/icon.png?8","https://fortnite.gg/cosmetics?id=12220"],["BOBA FETT","https://fortnite.gg/img/items/6215/icon.png?12","https://fortnite.gg/cosmetics?id=6215"],["CAPTAIN PHASMA","https://fortnite.gg/img/items/17932/icon.png?3","https://fortnite.gg/cosmetics?id=17932"],["CHEWBACCA","https://fortnite.gg/img/items/12217/icon.png?6","https://fortnite.gg/cosmetics?id=12217"],["CLONE TROOPER","https://fortnite.gg/img/items/9543/icon.png?9","https://fortnite.gg/cosmetics?id=9543"],["CORUSCANT GUARD","https://fortnite.gg/img/items/9547/icon.png?9","https://fortnite.gg/cosmetics?id=9547"],["DARTH JAR JAR","https://fortnite.gg/img/items/18234/icon.png?2","https://fortnite.gg/cosmetics?id=18234"],["DARTH MAUL","https://fortnite.gg/img/items/9542/icon.png?11","https://fortnite.gg/cosmetics?id=9542"],["DARTH VADER","https://fortnite.gg/img/items/7873/icon.png?5","https://fortnite.gg/cosmetics?id=7873"],["DARTH VADER SAMURAI","https://fortnite.gg/img/items/16108/icon.png?10","https://fortnite.gg/cosmetics?id=16108"],["EMPEROR PALPATINE","https://fortnite.gg/img/items/17935/icon.png?3","https://fortnite.gg/cosmetics?id=17935"],["FENNEC SHAND","https://fortnite.gg/img/items/6346/icon.png?15","https://fortnite.gg/cosmetics?id=6346"],["FINN","https://fortnite.gg/img/items/316/icon.png?13","https://fortnite.gg/cosmetics?id=316"],["FIRST ORDER STORMPTROOPER","https://fortnite.gg/img/items/17907/icon.png?2","https://fortnite.gg/cosmetics?id=17907"],["FORSWON TROOPER","https://fortnite.gg/img/items/23976/icon.png?2","https://fortnite.gg/cosmetics?id=23976"],["GENERAL GRIEVOUS","https://fortnite.gg/img/items/17940/icon.png?3","https://fortnite.gg/cosmetics?id=17940"],["HAN SOLO","https://fortnite.gg/img/items/8628/icon.png?15","https://fortnite.gg/cosmetics?id=8628"],["IG-11","https://fortnite.gg/img/items/14458/icon.png?5","https://fortnite.gg/cosmetics?id=14458"],["IMPERIAL STORMTROOPER","https://fortnite.gg/img/items/336/icon.png?16","https://fortnite.gg/cosmetics?id=336"],["JAR JAR BINKS","https://fortnite.gg/img/items/18183/icon.png?2","https://fortnite.gg/cosmetics?id=18183"],["KRRSANTAN","https://fortnite.gg/img/items/6348/icon.png?10","https://fortnite.gg/cosmetics?id=6348"],["KYLO REN","https://fortnite.gg/img/items/318/icon.png?14","https://fortnite.gg/cosmetics?id=318"],["LANDO CALRISSIAN","https://fortnite.gg/img/items/12218/icon.png?6","https://fortnite.gg/cosmetics?id=12218"],["LEIA ORGANA","https://fortnite.gg/img/items/8627/icon.png?15","https://fortnite.gg/cosmetics?id=8627"],["LUKE SKYWALKER","https://fortnite.gg/img/items/8629/icon.png?13","https://fortnite.gg/cosmetics?id=8629"],["MACE WINDU","https://fortnite.gg/img/items/18138/icon.png?2","https://fortnite.gg/cosmetics?id=18138"],["MANDALORIAN","https://fortnite.gg/img/items/11/icon.png?7","https://fortnite.gg/cosmetics?id=11"],["MANDALORIAN WARRIOR","https://fortnite.gg/img/items/18188/icon.png?3","https://fortnite.gg/cosmetics?id=18188"],["MOFF GIDEON","https://fortnite.gg/img/items/14451/icon.png?5","https://fortnite.gg/cosmetics?id=14451"],["OBI-WAN KENOBI","https://fortnite.gg/img/items/7805/icon.png?13","https://fortnite.gg/cosmetics?id=7805"],["PADMÉ AMIDALA","https://fortnite.gg/img/items/9528/icon.png?13","https://fortnite.gg/cosmetics?id=9528"],["POE DAMERON","https://fortnite.gg/img/items/17938/icon.png?3","https://fortnite.gg/cosmetics?id=17938"],["REY","https://fortnite.gg/img/items/315/icon.png?16","https://fortnite.gg/cosmetics?id=315"],["SITH TROOPER","https://fortnite.gg/img/items/314/icon.png?14","https://fortnite.gg/cosmetics?id=314"],["STORMTROOPER SAMURAI","https://fortnite.gg/img/items/16112/icon.png?5","https://fortnite.gg/cosmetics?id=16112"],["WOLF PACK TROOPER","https://fortnite.gg/img/items/9545/icon.png?9","https://fortnite.gg/cosmetics?id=9545"],["ZORII BLISS","https://fortnite.gg/img/items/317/icon.png?16","https://fortnite.gg/cosmetics?id=317"]], sidekicks:[["BDX DROID","https://fortnite.gg/img/items/23078/featured.png?2","https://fortnite.gg/cosmetics?id=23078"]] },
+  { name:"Marvel", wiki:"Marvel_Entertainment", tag:"Marvel", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/Marvel_Logo.svg/1920px-Marvel_Logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["AGONY","https://fortnite.gg/img/items/15088/icon.png?6","https://fortnite.gg/cosmetics?id=15088"],["ANT-MAN","https://fortnite.gg/img/items/4459/icon.png?15","https://fortnite.gg/cosmetics?id=4459"],["BEN GRIMM","https://fortnite.gg/img/items/19049/icon.png?2","https://fortnite.gg/cosmetics?id=19049"],["BLACK CAT","https://fortnite.gg/img/items/14782/icon.png?8","https://fortnite.gg/cosmetics?id=14782"],["BLACK PANTHER","https://fortnite.gg/img/items/3264/icon.png?9","https://fortnite.gg/cosmetics?id=3264"],["BLACK WIDOW OUTFIT","https://fortnite.gg/img/items/543/icon.png?13","https://fortnite.gg/cosmetics?id=543"],["BLADE","https://fortnite.gg/img/items/106/icon.png?12","https://fortnite.gg/cosmetics?id=106"],["CABLE","https://fortnite.gg/img/items/223/icon.png?13","https://fortnite.gg/cosmetics?id=223"],["CAPTAIN AMERICA","https://fortnite.gg/img/items/165/icon.png?13","https://fortnite.gg/cosmetics?id=165"],["CAPTAIN AMERICA - SAM WILSON (MCU)","https://fortnite.gg/img/items/9205/icon.png?15","https://fortnite.gg/cosmetics?id=9205"],["CAPTAIN AMERICA (MCU)","https://fortnite.gg/img/items/22395/icon.png?2","https://fortnite.gg/cosmetics?id=22395"],["CAPTAIN MARVEL","https://fortnite.gg/img/items/3266/icon.png?10","https://fortnite.gg/cosmetics?id=3266"],["CARNAGE","https://fortnite.gg/img/items/5442/icon.png?7","https://fortnite.gg/cosmetics?id=5442"],["CLINT BARTON","https://fortnite.gg/img/items/6280/icon.png?13","https://fortnite.gg/cosmetics?id=6280"],["COLOSSUS","https://fortnite.gg/img/items/14437/icon.png?6","https://fortnite.gg/cosmetics?id=14437"],["CYCLOPS","https://fortnite.gg/img/items/14438/icon.png?6","https://fortnite.gg/cosmetics?id=14438"],["CYCLOPS (AVENGERS: DOOMSDAY)","https://fortnite.gg/img/items/25729/icon.png?2","https://fortnite.gg/cosmetics?id=25729"],["DAREDEVIL","https://fortnite.gg/img/items/100/icon.png?16","https://fortnite.gg/cosmetics?id=100"],["DARK PHOENIX","https://fortnite.gg/img/items/5850/icon.png?13","https://fortnite.gg/cosmetics?id=5850"],["DEADPOOL","https://fortnite.gg/img/items/249/icon.png?7","https://fortnite.gg/cosmetics?id=249"],["DOCTOR DOOM","https://fortnite.gg/img/items/127/icon.png?9","https://fortnite.gg/cosmetics?id=127"],["DOCTOR DOOM (AVENGERS: DOOMSDAY)","https://fortnite.gg/img/items/25725/icon.png?2","https://fortnite.gg/cosmetics?id=25725"],["DOCTOR STRANGE","https://fortnite.gg/img/items/6519/icon.png?6","https://fortnite.gg/cosmetics?id=6519"],["DOMINO","https://fortnite.gg/img/items/225/icon.png?13","https://fortnite.gg/cosmetics?id=225"],["DOOM","https://fortnite.gg/img/items/14504/icon.png?7","https://fortnite.gg/cosmetics?id=14504"],["DOOM 2099","https://fortnite.gg/img/items/15810/icon.png?6","https://fortnite.gg/cosmetics?id=15810"],["DOOMSDAY THOR","https://fortnite.gg/img/items/25374/icon.png?2","https://fortnite.gg/cosmetics?id=25374"],["DRAX","https://fortnite.gg/img/items/11820/icon.png?6","https://fortnite.gg/cosmetics?id=11820"],["EDDIE BROCK","https://fortnite.gg/img/items/5542/icon.png?31","https://fortnite.gg/cosmetics?id=5542"],["EMMA FROST","https://fortnite.gg/img/items/14512/icon.png?7","https://fortnite.gg/cosmetics?id=14512"],["GAMBIT","https://fortnite.gg/img/items/6426/icon.png?14","https://fortnite.gg/cosmetics?id=6426"],["GAMORA","https://fortnite.gg/img/items/5306/icon.png?16","https://fortnite.gg/cosmetics?id=5306"],["GHOST RIDER","https://fortnite.gg/img/items/44/icon.png?17","https://fortnite.gg/cosmetics?id=44"],["GREEN GOBLIN","https://fortnite.gg/img/items/6297/icon.png?14","https://fortnite.gg/cosmetics?id=6297"],["GROOT","https://fortnite.gg/img/items/133/icon.png?9","https://fortnite.gg/cosmetics?id=133"],["GWENPOOL","https://fortnite.gg/img/items/14511/icon.png?7","https://fortnite.gg/cosmetics?id=14511"],["HELA ODINSDOTTIR","https://fortnite.gg/img/items/12040/icon.png?6","https://fortnite.gg/cosmetics?id=12040"],["HULK","https://fortnite.gg/img/items/8878/icon.png?14","https://fortnite.gg/cosmetics?id=8878"],["IRON MAN","https://fortnite.gg/img/items/16830/icon.png?2","https://fortnite.gg/cosmetics?id=16830"],["IRON MAN (MCU)","https://fortnite.gg/img/items/22394/icon.png?2","https://fortnite.gg/cosmetics?id=22394"],["IRON MAN MK 45","https://fortnite.gg/img/items/14796/icon.png?9","https://fortnite.gg/cosmetics?id=14796"],["IRON MAN ZERO","https://fortnite.gg/img/items/8442/icon.png?7","https://fortnite.gg/cosmetics?id=8442"],["IRON SPIDER","https://fortnite.gg/img/items/14673/icon.png?6","https://fortnite.gg/cosmetics?id=14673"],["JENNIFER WALTERS","https://fortnite.gg/img/items/131/icon.png?9","https://fortnite.gg/cosmetics?id=131"],["JOHNNY STORM","https://fortnite.gg/img/items/19048/icon.png?2","https://fortnite.gg/cosmetics?id=19048"],["JUBILEE","https://fortnite.gg/img/items/14426/icon.png?6","https://fortnite.gg/cosmetics?id=14426"],["KATE BISHOP","https://fortnite.gg/img/items/6281/icon.png?14","https://fortnite.gg/cosmetics?id=6281"],["LOKI LAUFEYSON","https://fortnite.gg/img/items/5147/icon.png?9","https://fortnite.gg/cosmetics?id=5147"],["LOKI, GOD OF STORIES","https://fortnite.gg/img/items/12162/icon.png?10","https://fortnite.gg/cosmetics?id=12162"],["LUNA SNOW","https://fortnite.gg/img/items/21984/icon.png?2","https://fortnite.gg/cosmetics?id=21984"],["MAGIK","https://fortnite.gg/img/items/21983/icon.png?2","https://fortnite.gg/cosmetics?id=21983"],["MANTIS","https://fortnite.gg/img/items/11817/icon.png?6","https://fortnite.gg/cosmetics?id=11817"],["MARY JANE WATSON","https://fortnite.gg/img/items/6587/icon.png?12","https://fortnite.gg/cosmetics?id=6587"],["MEPHISTO","https://fortnite.gg/img/items/15158/icon.png?6","https://fortnite.gg/cosmetics?id=15158"],["MIGHTY THOR","https://fortnite.gg/img/items/8097/icon.png?6","https://fortnite.gg/cosmetics?id=8097"],["MJ (NO WAY HOME)","https://fortnite.gg/img/items/6189/icon.png?9","https://fortnite.gg/cosmetics?id=6189"],["MOON KNIGHT","https://fortnite.gg/img/items/6689/icon.png?11","https://fortnite.gg/cosmetics?id=6689"],["MYSTERIO","https://fortnite.gg/img/items/14514/icon.png?7","https://fortnite.gg/cosmetics?id=14514"],["MYSTIQUE","https://fortnite.gg/img/items/129/icon.png?9","https://fortnite.gg/cosmetics?id=129"],["NICK FURY","https://fortnite.gg/img/items/5921/icon.png?14","https://fortnite.gg/cosmetics?id=5921"],["PETER B. PARKER","https://fortnite.gg/img/items/15794/icon.png?7","https://fortnite.gg/cosmetics?id=15794"],["PROWLER","https://fortnite.gg/img/items/6522/icon.png?8","https://fortnite.gg/cosmetics?id=6522"],["PSYLOCKE","https://fortnite.gg/img/items/224/icon.png?13","https://fortnite.gg/cosmetics?id=224"],["REED RICHARDS","https://fortnite.gg/img/items/19047/icon.png?2","https://fortnite.gg/cosmetics?id=19047"],["ROGUE","https://fortnite.gg/img/items/6427/icon.png?15","https://fortnite.gg/cosmetics?id=6427"],["SCARLET WITCH","https://fortnite.gg/img/items/6776/icon.png?9","https://fortnite.gg/cosmetics?id=6776"],["SHANG-CHI","https://fortnite.gg/img/items/5424/icon.png?12","https://fortnite.gg/cosmetics?id=5424"],["SHE-VENOM","https://fortnite.gg/img/items/15078/icon.png?7","https://fortnite.gg/cosmetics?id=15078"],["SHURI","https://fortnite.gg/img/items/14513/icon.png?7","https://fortnite.gg/cosmetics?id=14513"],["SILVER SURFER","https://fortnite.gg/img/items/126/icon.png?19","https://fortnite.gg/cosmetics?id=126"],["SPIDER-GWEN","https://fortnite.gg/img/items/8337/icon.png?8","https://fortnite.gg/cosmetics?id=8337"],["SPIDER-MAN","https://fortnite.gg/img/items/6023/icon.png?6","https://fortnite.gg/cosmetics?id=6023"],["SPIDER-MAN (MILES MORALES)","https://fortnite.gg/img/items/9656/icon.png?11","https://fortnite.gg/cosmetics?id=9656"],["SPIDER-MAN (NO WAY HOME)","https://fortnite.gg/img/items/6190/icon.png?11","https://fortnite.gg/cosmetics?id=6190"],["SPIDER-MAN 2099","https://fortnite.gg/img/items/9657/icon.png?9","https://fortnite.gg/cosmetics?id=9657"],["SPIDER-MAN NOIR","https://fortnite.gg/img/items/15795/icon.png?5","https://fortnite.gg/cosmetics?id=15795"],["SPIDER-MAN ZERO","https://fortnite.gg/img/items/7979/icon.png?13","https://fortnite.gg/cosmetics?id=7979"],["SPIDER-PUNK","https://fortnite.gg/img/items/15796/icon.png?6","https://fortnite.gg/cosmetics?id=15796"],["SPIDER-WOMAN","https://fortnite.gg/img/items/15219/icon.png?7","https://fortnite.gg/cosmetics?id=15219"],["STAR-LORD","https://fortnite.gg/img/items/542/icon.png?12","https://fortnite.gg/cosmetics?id=542"],["STORM","https://fortnite.gg/img/items/134/icon.png?9","https://fortnite.gg/cosmetics?id=134"],["SUSAN STORM","https://fortnite.gg/img/items/19046/icon.png?2","https://fortnite.gg/cosmetics?id=19046"],["SYLVIE LAUFEYDOTTIR","https://fortnite.gg/img/items/12165/icon.png?10","https://fortnite.gg/cosmetics?id=12165"],["TASKMASTER","https://fortnite.gg/img/items/3294/icon.png?11","https://fortnite.gg/cosmetics?id=3294"],["THANOS","https://fortnite.gg/img/items/5091/icon.png?10","https://fortnite.gg/cosmetics?id=5091"],["THE PUNISHER","https://fortnite.gg/img/items/23841/icon.png?2","https://fortnite.gg/cosmetics?id=23841"],["THOR","https://fortnite.gg/img/items/128/icon.png?9","https://fortnite.gg/cosmetics?id=128"],["THOR ODINSON","https://fortnite.gg/img/items/8098/icon.png?7","https://fortnite.gg/cosmetics?id=8098"],["TONY STARK","https://fortnite.gg/img/items/130/icon.png?9","https://fortnite.gg/cosmetics?id=130"],["VENOM","https://fortnite.gg/img/items/40/icon.png?12","https://fortnite.gg/cosmetics?id=40"],["WAR MACHINE","https://fortnite.gg/img/items/14510/icon.png?7","https://fortnite.gg/cosmetics?id=14510"],["WASTELANDER MAGNETO","https://fortnite.gg/img/items/12406/icon.png?7","https://fortnite.gg/cosmetics?id=12406"],["WEAPON X","https://fortnite.gg/img/items/12835/icon.png?8","https://fortnite.gg/cosmetics?id=12835"],["WHITE WIDOW (PEN & INK)","https://fortnite.gg/img/items/17848/icon.png?2","https://fortnite.gg/cosmetics?id=17848"],["WINTER SOLDIER (PEN & INK)","https://fortnite.gg/img/items/17849/icon.png?2","https://fortnite.gg/cosmetics?id=17849"],["WOLVERINE","https://fortnite.gg/img/items/132/icon.png?7","https://fortnite.gg/cosmetics?id=132"],["WOLVERINE ZERO","https://fortnite.gg/img/items/8170/icon.png?8","https://fortnite.gg/cosmetics?id=8170"],["X-23","https://fortnite.gg/img/items/8521/icon.png?14","https://fortnite.gg/cosmetics?id=8521"]], sidekicks:[] },
+  { name:"DC", wiki:"DC_Entertainment", tag:"DC",
+    skins:[["AQUAMAN","https://fortnite.gg/img/items/193/icon.png?7","https://fortnite.gg/cosmetics?id=193"],["BATMAN BEYOND","https://fortnite.gg/img/items/21576/icon.png?2","https://fortnite.gg/cosmetics?id=21576"],["BATMAN COMIC BOOK OUTFIT","https://fortnite.gg/img/items/417/icon.png?8","https://fortnite.gg/cosmetics?id=417"],["BATMAN ZERO","https://fortnite.gg/img/items/4707/icon.png?10","https://fortnite.gg/cosmetics?id=4707"],["BEAST BOY","https://fortnite.gg/img/items/4729/icon.png?10","https://fortnite.gg/cosmetics?id=4729"],["BLACK ADAM","https://fortnite.gg/img/items/8531/icon.png?9","https://fortnite.gg/cosmetics?id=8531"],["BLACK MANTA","https://fortnite.gg/img/items/163/icon.png?8","https://fortnite.gg/cosmetics?id=163"],["BLOODSPORT","https://fortnite.gg/img/items/5254/icon.png?8","https://fortnite.gg/cosmetics?id=5254"],["CATWOMAN COMIC BOOK OUTFIT","https://fortnite.gg/img/items/415/icon.png?8","https://fortnite.gg/cosmetics?id=415"],["CATWOMAN ZERO","https://fortnite.gg/img/items/4760/icon.png?10","https://fortnite.gg/cosmetics?id=4760"],["CLARK KENT","https://fortnite.gg/img/items/4961/icon.png?7","https://fortnite.gg/cosmetics?id=4961"],["CYBORG","https://fortnite.gg/img/items/19020/icon.png?2","https://fortnite.gg/cosmetics?id=19020"],["DEATHSTROKE ZERO","https://fortnite.gg/img/items/4926/icon.png?8","https://fortnite.gg/cosmetics?id=4926"],["DREAMER","https://fortnite.gg/img/items/8299/icon.png?5","https://fortnite.gg/cosmetics?id=8299"],["GREEN ARROW","https://fortnite.gg/img/items/4265/icon.png?9","https://fortnite.gg/cosmetics?id=4265"],["HARLEY QUINN","https://fortnite.gg/img/items/250/icon.png?10","https://fortnite.gg/cosmetics?id=250"],["KARUTA HARLEY QUINN","https://fortnite.gg/img/items/16048/icon.png?5","https://fortnite.gg/cosmetics?id=16048"],["LOBO","https://fortnite.gg/img/items/23581/icon.png?2","https://fortnite.gg/cosmetics?id=23581"],["MISTER TERRIFIC","https://fortnite.gg/img/items/18913/icon.png?2","https://fortnite.gg/cosmetics?id=18913"],["NINJA KNIGHT BATMAN","https://fortnite.gg/img/items/16044/icon.png?5","https://fortnite.gg/cosmetics?id=16044"],["PEACEMAKER","https://fortnite.gg/img/items/19776/icon.png?2","https://fortnite.gg/cosmetics?id=19776"],["POISON IVY","https://fortnite.gg/img/items/47/icon.png?9","https://fortnite.gg/cosmetics?id=47"],["REBIRTH RAVEN","https://fortnite.gg/img/items/4492/icon.png?9","https://fortnite.gg/cosmetics?id=4492"],["ROBIN","https://fortnite.gg/img/items/18346/icon.png?4","https://fortnite.gg/cosmetics?id=18346"],["STARFIRE","https://fortnite.gg/img/items/8304/icon.png?7","https://fortnite.gg/cosmetics?id=8304"],["SUPERGIRL","https://fortnite.gg/img/items/23514/icon.png?3","https://fortnite.gg/cosmetics?id=23514"],["SUPERMAN","https://fortnite.gg/img/items/18352/icon.png?4","https://fortnite.gg/cosmetics?id=18352"],["THE BATMAN WHO LAUGHS","https://fortnite.gg/img/items/5685/icon.png?8","https://fortnite.gg/cosmetics?id=5685"],["THE DARK KNIGHT MOVIE OUTFIT","https://fortnite.gg/img/items/416/icon.png?8","https://fortnite.gg/cosmetics?id=416"],["THE ENGINEER (DC)","https://fortnite.gg/img/items/18920/icon.png?2","https://fortnite.gg/cosmetics?id=18920"],["THE FLASH","https://fortnite.gg/img/items/4363/icon.png?10","https://fortnite.gg/cosmetics?id=4363"],["THE JOKER","https://fortnite.gg/img/items/48/icon.png?11","https://fortnite.gg/cosmetics?id=48"],["THE JOKER (BEYOND)","https://fortnite.gg/img/items/21575/icon.png?2","https://fortnite.gg/cosmetics?id=21575"],["WONDER WOMAN","https://fortnite.gg/img/items/5336/icon.png?10","https://fortnite.gg/cosmetics?id=5336"]], sidekicks:[["ACE THE BAT-HOUND","https://fortnite.gg/img/items/23732/icon.png?1","https://fortnite.gg/cosmetics?id=23732"],["KRYPTO","https://fortnite.gg/img/items/23517/icon.png?2","https://fortnite.gg/cosmetics?id=23517"]] },
+  { name:"Gorillaz", wiki:"Gorillaz", tag:"Icon", img:"https://gorillaz.com/wp-content/themes/gorillaz/assets/IMG/gorillaz-logo.png",
+    skins:[["2D","https://fortnite.gg/img/items/19532/icon.png?3","https://fortnite.gg/cosmetics?id=19532"],["MURDOC","https://fortnite.gg/img/items/19529/icon.png?3","https://fortnite.gg/cosmetics?id=19529"],["NOODLE","https://fortnite.gg/img/items/19528/icon.png?3","https://fortnite.gg/cosmetics?id=19528"],["RUSSEL","https://fortnite.gg/img/items/19537/icon.png?3","https://fortnite.gg/cosmetics?id=19537"]], sidekicks:[] },
+  { name:"Addison Rae", wiki:"Addison_Rae", tag:"Icon", img:"https://www.addisonrae.com/images/ar-1.png",
+    skins:[["ADDISON RAE","https://fortnite.gg/img/items/23940/icon.png?2","https://fortnite.gg/cosmetics?id=23940"]], sidekicks:[] },
+  { name:"Ali-A", wiki:"Ali-A", tag:"Icon", img:"https://yt3.googleusercontent.com/PEWUpS4lfXweWds1DtbHnlVA0eVXmqypfHZe8-Hatzu_7Evzp3Efgf515TmeCXd_0po2Ypi08g=s160-c-k-c0x00ffffff-no-rj",
+    skins:[["ALI-A","https://fortnite.gg/img/items/7797/icon.png?8","https://fortnite.gg/cosmetics?id=7797"]], sidekicks:[] },
+  { name:"Anderson .Paak", wiki:"Anderson_.Paak", tag:"Icon", img:"https://shop.andersonpaak.com/cdn/shop/files/ap_logow_2025_360x.png?v=1757536027",
+    skins:[["ANDERSON .PAAK","https://fortnite.gg/img/items/6339/icon.png?10","https://fortnite.gg/cosmetics?id=6339"]], sidekicks:[] },
+  { name:"Ariana Grande", wiki:"Ariana_Grande", tag:"Icon", img:"https://shop.arianagrande.com/cdn/shop/files/r7plz-5555f-6gm1a.png?v=1777386804&width=300",
+    skins:[["ARIANA GRANDE","https://fortnite.gg/img/items/5297/icon.png?10","https://fortnite.gg/cosmetics?id=5297"]], sidekicks:[] },
+  { name:"Becky Lynch", wiki:"Becky_Lynch", tag:"Icon", img:"https://static.wikia.nocookie.net/prowrestlingbr/images/e/e8/Becky_Lynch_Logo_%282%29.png/revision/latest/scale-to-width-down/1000?cb=20181226173539&path-prefix=pt",
+    skins:[["BECKY LYNCH","https://fortnite.gg/img/items/10062/icon.png?5","https://fortnite.gg/cosmetics?id=10062"]], sidekicks:[] },
+  { name:"Bianca Belair", wiki:"Bianca_Belair", tag:"Icon", img:"https://images-wixmp-ed30a86b8c4ca887773594c2.wixmp.com/f/d14dfe3e-533b-4d2e-9082-fa755502cd9d/df0bzrx-7544ddfa-7a08-4173-a962-37b67e018b7a.png?token=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1cm46YXBwOjdlMGQxODg5ODIyNjQzNzNhNWYwZDQxNWVhMGQyNmUwIiwiaXNzIjoidXJuOmFwcDo3ZTBkMTg4OTgyMjY0MzczYTVmMGQ0MTVlYTBkMjZlMCIsIm9iaiI6W1t7InBhdGgiOiIvZi9kMTRkZmUzZS01MzNiLTRkMmUtOTA4Mi1mYTc1NTUwMmNkOWQvZGYwYnpyeC03NTQ0ZGRmYS03YTA4LTQxNzMtYTk2Mi0zN2I2N2UwMThiN2EucG5nIn1dXSwiYXVkIjpbInVybjpzZXJ2aWNlOmZpbGUuZG93bmxvYWQiXX0.Den2e-o0FDAkFXRYG9kHknzdjoDkLJv_octWAgo-q_A",
+    skins:[["BIANCA BELAIR","https://fortnite.gg/img/items/10059/icon.png?5","https://fortnite.gg/cosmetics?id=10059"]], sidekicks:[] },
+  { name:"Bruno Mars", wiki:"Bruno_Mars", tag:"Icon", img:"https://www.brunomars.com/sites/g/files/g2000021861/files/2026-01/BRUNONAME_black.svg",
+    skins:[["BRUNO MARS","https://fortnite.gg/img/items/6338/icon.png?9","https://fortnite.gg/cosmetics?id=6338"]], sidekicks:[] },
+  { name:"Bugha", wiki:"Bugha_(gamer)", tag:"Icon",
+    skins:[["BUGHA","https://fortnite.gg/img/items/5178/icon.png?12","https://fortnite.gg/cosmetics?id=5178"]], sidekicks:[] },
+  { name:"Karol G", wiki:"Karol_G", tag:"Icon", img:"https://shopkarolg.com/cdn/shop/files/260406_KG_KAROLG_logo_01.png?v=1776772726&width=500",
+    skins:[["CAROLINA","https://fortnite.gg/img/items/14508/icon.png?8","https://fortnite.gg/cosmetics?id=14508"]], sidekicks:[] },
+  { name:"EsDeeKid", wiki:"EsDeeKid", tag:"Icon", img:"https://upload.wikimedia.org/wikipedia/en/c/c4/EsDeeKid_-_Rebel.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["EsDeeKid","https://fortnite.gg/img/items/23037/icon.png?3","https://fortnite.gg/cosmetics?id=23037"]], sidekicks:[["EsDeeKid's Canine","https://fortnite.gg/img/items/23038/icon.png?2","https://fortnite.gg/cosmetics?id=23038"]] },
+  { name:"Chappell Roan", wiki:"Chappell_Roan", tag:"Icon", img:"https://www.iamchappellroan.com/wp-content/uploads/sites/2206/2025/07/logo.png",
+    skins:[["CHAPPELL ROAN","https://fortnite.gg/img/items/21870/icon.png?2","https://fortnite.gg/cosmetics?id=21870"]], sidekicks:[] },
+  { name:"Chica", wiki:"", tag:"Icon", img:"https://yt3.googleusercontent.com/ytc/AIdro_lwb36vlugP_ZVtEVGcMG4CNdCS8TdshSSKTJCSHFT8YA=s160-c-k-c0x00ffffff-no-rj",
+    skins:[["CHICA","https://fortnite.gg/img/items/6772/icon.png?9","https://fortnite.gg/cosmetics?id=6772"]], sidekicks:[] },
+  { name:"Chloe Kim", wiki:"Chloe_Kim", tag:"Icon", img:"https://chloekim.store/s/chloekimstore/header-logo.png",
+    skins:[["CHLOE KIM","https://fortnite.gg/img/items/6592/icon.png?11","https://fortnite.gg/cosmetics?id=6592"]], sidekicks:[] },
+  { name:"Clix", wiki:"Clix_(gamer)", tag:"Icon", img:"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRL0cz6iqpSGQx8hqhFEYMRiDh87mphd6zoRMJmathcMQ&s",
+    skins:[["CLIX","https://fortnite.gg/img/items/17341/icon.png?2","https://fortnite.gg/cosmetics?id=17341"]], sidekicks:[] },
+  { name:"Cody Rhodes", wiki:"Cody_Rhodes", tag:"Icon", img:"https://yt3.googleusercontent.com/lOQhNNI51mrhFRTRc0GXrMmD4457n-BXdxx1bTdOasTzA1ssc_nKaZCSq_IyIdfbpD7Nwpu3WMY=s160-c-k-c0x00ffffff-no-rj",
+    skins:[["CODY RHODES","https://fortnite.gg/img/items/17747/icon.png?2","https://fortnite.gg/cosmetics?id=17747"]], sidekicks:[] },
+  { name:"CouRageJD", wiki:"CouRageJD", tag:"Icon", img:"https://yt3.googleusercontent.com/ytc/AIdro_moDsebZSiQzpsHf6nAHCtuiS6Q-hD-oIVVOzngVUwXPj0=s160-c-k-c0x00ffffff-no-rj",
+    skins:[["COURAGE","https://fortnite.gg/img/items/21380/icon.png?3","https://fortnite.gg/cosmetics?id=21380"]], sidekicks:[["LOUIS","https://fortnite.gg/img/items/21382/icon.png?1","https://fortnite.gg/cosmetics?id=21382"]] },
+  { name:"David Beckham", wiki:"David_Beckham", tag:"Icon", img:"https://www.google.com/s2/favicons?domain=davidbeckham.com&sz=128",
+    skins:[["DAVID BECKHAM","https://fortnite.gg/img/items/23774/icon.png?3","https://fortnite.gg/cosmetics?id=23774"]], sidekicks:[] },
+  { name:"Deadmau5", wiki:"Deadmau5", tag:"Icon", img:"https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://deadmau5.com/&size=128",
+    skins:[["DEADMAU5","https://fortnite.gg/img/items/19172/icon.png?2","https://fortnite.gg/cosmetics?id=19172"]], sidekicks:[] },
+  { name:"Doja Cat", wiki:"Doja_Cat", tag:"Icon", img:"https://www.dojacat.com/assets/img/doja_cat_mobile.svg",
+    skins:[["DOJA CAT","https://fortnite.gg/img/items/20276/icon.png?2","https://fortnite.gg/cosmetics?id=20276"]], sidekicks:[] },
+  { name:"Drake", wiki:"Drake_(musician)", tag:"Icon", img:"https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://drakerelated.com&size=128",
+    skins:[["DRAKE","https://fortnite.gg/img/items/25368/icon.png?2","https://fortnite.gg/cosmetics?id=25368"]], sidekicks:[] },
+  { name:"Lady Gaga", wiki:"Lady_Gaga", tag:"Icon", img:"https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://ladygaga.com&size=128",
+    skins:[["ENIGMATIC GAGA","https://fortnite.gg/img/items/11445/icon.png?7","https://fortnite.gg/cosmetics?id=11445"]], sidekicks:[] },
+  { name:"Flakes Power", wiki:"", tag:"Icon", img:"https://yt3.googleusercontent.com/ytc/AIdro_mZllPSNwmwdp-ZKB8_TtGtLxf1cu0hCWJsXufyRTgYT3Y=s160-c-k-c0x00ffffff-no-rj",
+    skins:[["FLAKES POWER","https://fortnite.gg/img/items/9215/icon.png?8","https://fortnite.gg/cosmetics?id=9215"]], sidekicks:[] },
+  { name:"Giannis Antetokounmpo", wiki:"Giannis_Antetokounmpo", tag:"Icon", img:"https://i0.wp.com/playerlogos.uniauthority.com/wp-content/uploads/2021/02/Giannis-Antetokounmpo-C.png?ssl=1",
+    skins:[["GIANNIS ANTETOKOUNMPO","https://fortnite.gg/img/items/8980/icon.png?8","https://fortnite.gg/cosmetics?id=8980"]], sidekicks:[] },
+  { name:"Daft Punk", wiki:"Daft_Punk", tag:"Icon", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/d/da/Daft_Punk.png/500px-Daft_Punk.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    skins:[["GM08","https://fortnite.gg/img/items/19997/icon.png?2","https://fortnite.gg/cosmetics?id=19997"],["TB3","https://fortnite.gg/img/items/19998/icon.png?2","https://fortnite.gg/cosmetics?id=19998"]], sidekicks:[] },
+  { name:"Billie Eilish", wiki:"Billie_Eilish", tag:"Icon", img:"https://store.billieeilish.com/cdn/shop/files/be-logo-holiday_d56e8e7d-d6db-46e3-baaa-c2804d742a91.png?v=1795192384&width=300",
+    skins:[["GREEN ROOTS BILLIE","https://fortnite.gg/img/items/12041/icon.png?6","https://fortnite.gg/cosmetics?id=12041"]], sidekicks:[] },
+  { name:"Harry Kane", wiki:"Harry_Kane", tag:"Icon", img:"https://harrykane.com/cdn/shop/files/HK_Official_logo-white-2.png?v=1741794951&width=270",
+    skins:[["HARRY KANE","https://fortnite.gg/img/items/5064/icon.png?14","https://fortnite.gg/cosmetics?id=5064"]], sidekicks:[] },
+  { name:"Hatsune Miku", wiki:"Hatsune_Miku", tag:"Icon",
+    skins:[["HATSUNE MIKU","https://fortnite.gg/img/items/16191/icon.png","https://fortnite.gg/cosmetics?id=16191"]], sidekicks:[] },
+  { name:"Hoshimachi Suisei", wiki:"Hoshimachi_Suisei", tag:"Icon", img:"https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://hoshimachi-suisei.jp/&size=128",
+    skins:[["HOSHIMACHI SUISEI","https://fortnite.gg/img/items/22121/icon.png?2","https://fortnite.gg/cosmetics?id=22121"]], sidekicks:[] },
+  { name:"Ice Spice", wiki:"Ice_Spice", tag:"Icon", img:"https://www.icespicemusic.com/wp-content/uploads/sites/2073/2024/03/ong-logo-y2k-150x150.png",
+    skins:[["ICE SPICE","https://fortnite.gg/img/items/15446/icon.png?5","https://fortnite.gg/cosmetics?id=15446"]], sidekicks:[] },
+  { name:"Inoxtag", wiki:"", tag:"Icon", img:"https://yt3.googleusercontent.com/ytc/AIdro_nBv_ScBglsYmGLCeX8gG5E7_rC-p9M0I4hQAcEMaHjJa4=s160-c-k-c0x00ffffff-no-rj",
+    skins:[["INOXTAG","https://fortnite.gg/img/items/24952/icon.png?4","https://fortnite.gg/cosmetics?id=24952"]], sidekicks:[] },
+  { name:"Ironmouse", wiki:"Ironmouse", tag:"Icon", img:"https://ironmouse.com/cdn/shop/files/Ironmouse_logo.png?height=148&v=1784898660",
+    skins:[["IRONMOUSE","https://fortnite.gg/img/items/24422/icon.png?3","https://fortnite.gg/cosmetics?id=24422"]], sidekicks:[] },
+  { name:"IShowSpeed", wiki:"IShowSpeed", tag:"Icon", img:"https://speed.store/cdn/shop/files/LOGO_WHITE.png?v=1765492152&width=180",
+    skins:[["ISHOWSPEED","https://fortnite.gg/img/items/21596/icon.png?2","https://fortnite.gg/cosmetics?id=21596"]], sidekicks:[] },
+  { name:"J Balvin", wiki:"J_Balvin", tag:"Icon", img:"https://jbalvin.com/cdn/shop/files/jbalvin-logo-air-jordans-4.png?v=1789987967&width=340",
+    skins:[["J BALVIN","https://fortnite.gg/img/items/5364/icon.png?24","https://fortnite.gg/cosmetics?id=5364"]], sidekicks:[] },
+  { name:"Metallica", wiki:"Metallica", tag:"Icon", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/Metallica_wordmark_2008.svg/1920px-Metallica_wordmark_2008.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["JAMES HETFIELD","https://fortnite.gg/img/items/12611/icon.png?146","https://fortnite.gg/cosmetics?id=12611"],["KIRK HAMMETT","https://fortnite.gg/img/items/12612/icon.png?146","https://fortnite.gg/cosmetics?id=12612"],["LARS ULRICH","https://fortnite.gg/img/items/12610/icon.png?146","https://fortnite.gg/cosmetics?id=12610"],["ROBERT TRUJILLO","https://fortnite.gg/img/items/12609/icon.png?146","https://fortnite.gg/cosmetics?id=12609"]], sidekicks:[] },
+  { name:"John Cena", wiki:"John_Cena", tag:"Icon", img:"https://1000logos.net/wp-content/uploads/2020/10/John-Cena-Logo.png",
+    skins:[["JOHN CENA","https://fortnite.gg/img/items/8165/icon.png?6","https://fortnite.gg/cosmetics?id=8165"]], sidekicks:[] },
+  { name:"Juice Wrld", wiki:"Juice_Wrld", tag:"Icon", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e3/Juice_Wrld_signature.svg/330px-Juice_Wrld_signature.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    skins:[["JUICE WRLD","https://fortnite.gg/img/items/15494/icon.png?5","https://fortnite.gg/cosmetics?id=15494"]], sidekicks:[] },
+  { name:"Kai Cenat", wiki:"Kai_Cenat", tag:"Icon", img:"https://static.wikia.nocookie.net/fortnite/images/6/60/Kai_Cenat_-_Decal_-_Rocket_Racing.png/revision/latest?cb=20250910220815",
+    skins:[["KAI CENAT","https://fortnite.gg/img/items/19791/icon.png?2","https://fortnite.gg/cosmetics?id=19791"]], sidekicks:[] },
+  { name:"Kasane Teto", wiki:"Kasane_Teto", tag:"Icon",
+    skins:[["KASANE TETO","https://fortnite.gg/img/items/25189/icon.png?3","https://fortnite.gg/cosmetics?id=25189"]], sidekicks:[] },
+  { name:"Khaby Lame", wiki:"Khaby_Lame", tag:"Icon", img:"https://fortnite.gg/img/items/10194/icon.png?2",
+    skins:[["KHABY LAME","https://fortnite.gg/img/items/10094/icon.png?6","https://fortnite.gg/cosmetics?id=10094"]], sidekicks:[] },
+  { name:"Kim Kardashian", wiki:"Kim_Kardashian", tag:"Icon", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/4/45/Kim_Kardashian_signature.svg/960px-Kim_Kardashian_signature.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["KIM KARDASHIAN","https://fortnite.gg/img/items/21398/icon.png?2","https://fortnite.gg/cosmetics?id=21398"]], sidekicks:[] },
+  { name:"Kizuna AI", wiki:"Kizuna_AI", tag:"Icon", img:"https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://kizunaai.com&size=128",
+    skins:[["KIZUNAAI","https://fortnite.gg/img/items/21697/icon.png?4","https://fortnite.gg/cosmetics?id=21697"]], sidekicks:[] },
+  { name:"Lachlan Power", wiki:"Lachlan_Power", tag:"Icon", img:"https://pbs.twimg.com/profile_images/1767066807708643328/GNmy4C50_400x400.jpg",
+    skins:[["LACHLAN","https://fortnite.gg/img/items/46/icon.png?15","https://fortnite.gg/cosmetics?id=46"]], sidekicks:[] },
+  { name:"Laufey", wiki:"Laufey_(singer)", tag:"Icon", img:"https://www.laufeymusic.com/wp-content/uploads/sites/20307/2026/05/logo-laufey.png",
+    skins:[["LAUFEY","https://fortnite.gg/img/items/22629/icon.png?2","https://fortnite.gg/cosmetics?id=22629"]], sidekicks:[] },
+  { name:"LazarBeam", wiki:"LazarBeam", tag:"Icon",
+    skins:[["LAZARBEAM","https://fortnite.gg/img/items/4448/icon.png?14","https://fortnite.gg/cosmetics?id=4448"]], sidekicks:[] },
+  { name:"Lebron James", wiki:"Lebron_James", tag:"Icon", img:"https://www.lebronjames.com/img/logos/logo_lbj_white_trans.png",
+    skins:[["LEBRON JAMES","https://fortnite.gg/img/items/5153/icon.png?10","https://fortnite.gg/cosmetics?id=5153"]], sidekicks:[] },
+  { name:"Lewis Hamilton", wiki:"Lewis_Hamilton", tag:"Icon", img:"https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://lewishamilton.com&size=128",
+    skins:[["LEWIS HAMILTON","https://fortnite.gg/img/items/10746/icon.png?14","https://fortnite.gg/cosmetics?id=10746"]], sidekicks:[] },
+  { name:"Lil Tecca", wiki:"Lil_Tecca", tag:"Icon", img:"https://tecca.co/cdn/shop/files/liltecca_header_2025.png?v=1747768406&width=1920",
+    skins:[["LIL TECCA","https://fortnite.gg/img/items/23836/icon.png?3","https://fortnite.gg/cosmetics?id=23836"]], sidekicks:[] },
+  { name:"Lil Uzi Vert", wiki:"Lil_Uzi_Vert", tag:"Icon", img:"https://upload.wikimedia.org/wikipedia/commons/9/90/Luvlogo.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["LIL UZI VERT","https://fortnite.gg/img/items/25230/icon.png?2","https://fortnite.gg/cosmetics?id=25230"]], sidekicks:[] },
+  { name:"Lil Wayne", wiki:"Lil_Wayne", tag:"Icon", img:"https://www.thacarterv.com/wp-content/uploads/sites/1894/2022/08/cache.umusic.com__sites__halo_lilwayne_images_w-logo-300x146.png",
+    skins:[["LIL WAYNE","https://fortnite.gg/img/items/24368/icon.png?2","https://fortnite.gg/cosmetics?id=24368"]], sidekicks:[] },
+  { name:"Lionel Messi", wiki:"Lionel_Messi", tag:"Icon", img:"https://static.messi.com/wp-content/uploads/2019/10/cropped-messi-logo-01.png",
+    skins:[["LIONEL MESSI","https://fortnite.gg/img/items/15946/icon.png?5","https://fortnite.gg/cosmetics?id=15946"]], sidekicks:[] },
+  { name:"Lisa", wiki:"Lisa_(rapper)", tag:"Icon", img:"https://www.lalisaofficial.com/assets/img/lisa-logo.webp",
+    skins:[["LISA","https://fortnite.gg/img/items/20913/icon.png?2","https://fortnite.gg/cosmetics?id=20913"]], sidekicks:[] },
+  { name:"Liv Morgan", wiki:"Liv_Morgan", tag:"Icon", img:"https://images-wixmp-ed30a86b8c4ca887773594c2.wixmp.com/f/d14dfe3e-533b-4d2e-9082-fa755502cd9d/dfb6lew-d6cedad9-0b84-4ba5-8e5b-b65915f863d7.png?token=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1cm46YXBwOjdlMGQxODg5ODIyNjQzNzNhNWYwZDQxNWVhMGQyNmUwIiwiaXNzIjoidXJuOmFwcDo3ZTBkMTg4OTgyMjY0MzczYTVmMGQ0MTVlYTBkMjZlMCIsIm9iaiI6W1t7InBhdGgiOiIvZi9kMTRkZmUzZS01MzNiLTRkMmUtOTA4Mi1mYTc1NTUwMmNkOWQvZGZiNmxldy1kNmNlZGFkOS0wYjg0LTRiYTUtOGU1Yi1iNjU5MTVmODYzZDcucG5nIn1dXSwiYXVkIjpbInVybjpzZXJ2aWNlOmZpbGUuZG93bmxvYWQiXX0.cOR15KLmcEAMDYloayZ8kOcRHLwmT20dgZ6Qxck0PgM",
+    skins:[["LIV MORGAN","https://fortnite.gg/img/items/22764/icon.png?2","https://fortnite.gg/cosmetics?id=22764"]], sidekicks:[] },
+  { name:"Loserfruit", wiki:"Loserfruit", tag:"Icon", img:"https://yt3.googleusercontent.com/ytc/AIdro_l2hMw6pebjFvsfbWvqBJYp0rQZS5gYV9pLL5V3ucM7ic8=s160-c-k-c0x00ffffff-no-rj",
+    skins:[["LOSERFRUIT","https://fortnite.gg/img/items/198/icon.png?16","https://fortnite.gg/cosmetics?id=198"]], sidekicks:[] },
+  { name:"Major Lazer", wiki:"Major_Lazer", tag:"Icon", img:"https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://majorlazer.com&size=128",
+    skins:[["MAJOR LAZER","https://fortnite.gg/img/items/470/icon.png?14","https://fortnite.gg/cosmetics?id=470"]], sidekicks:[] },
+  { name:"Madison Beer", wiki:"Madison_Beer", tag:"Icon", img:"https://cdn-p.smehost.net/sites/239d1f0000bb43e6a3ab1d6531f40f0c/wp-content/uploads/2025/10/mb-logo-script.png",
+    skins:[["MAKE YOU MINE MADISON","https://fortnite.gg/img/items/24540/icon.png?2","https://fortnite.gg/cosmetics?id=24540"]], sidekicks:[] },
+  { name:"Marco Reus", wiki:"Marco_Reus", tag:"Icon", img:"https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://marcoreus.de&size=128",
+    skins:[["MARCO REUS","https://fortnite.gg/img/items/5063/icon.png?11","https://fortnite.gg/cosmetics?id=5063"]], sidekicks:[] },
+  { name:"Mariah Carey", wiki:"Mariah_Carey", tag:"Icon", img:"https://mariahcarey.com/wp-content/uploads/2019/11/MC_NewLogo_2020-600.png",
+    skins:[["MARIAH CAREY","https://fortnite.gg/img/items/16050/icon.png?4","https://fortnite.gg/cosmetics?id=16050"]], sidekicks:[] },
+  { name:"Marshmello", wiki:"Marshmello", tag:"Icon", img:"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://marshmellomusic.com&size=128",
+    skins:[["MARSHMELLO","https://fortnite.gg/img/items/605/icon.png?11","https://fortnite.gg/cosmetics?id=605"]], sidekicks:[] },
+  { name:"Mongraal", wiki:"Mongraal", tag:"Icon", img:"https://fortnite.gg/img/items/23596/featured.png?1",
+    skins:[["MONGRAAL","https://fortnite.gg/img/items/23589/icon.png?2","https://fortnite.gg/cosmetics?id=23589"]], sidekicks:[] },
+  { name:"MrBeast", wiki:"MrBeast", tag:"Icon", img:"https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://mrbeast.store&size=128",
+    skins:[["MRBEAST","https://fortnite.gg/img/items/8902/icon.png?10","https://fortnite.gg/cosmetics?id=8902"]], sidekicks:[] },
+  { name:"MrSavage", wiki:"MrSavage", tag:"Icon", img:"https://static.wikia.nocookie.net/fortnite_esports_gamepedia_en/images/f/f7/MrSavage_Cuplogo_small.png/revision/latest?cb=20200623130642",
+    skins:[["MRSAVAGE","https://fortnite.gg/img/items/19976/icon.png?2","https://fortnite.gg/cosmetics?id=19976"]], sidekicks:[] },
+  { name:"Naomi Osaka", wiki:"Naomi_Osaka", tag:"Icon", img:"https://cdn.sanity.io/images/6q3eaif3/production/6f03df2040003d1c2a5d41d3d4a65e9012201e2d-2560x2984.png?fm=webp&w=3840&q=75",
+    skins:[["NAOMI OSAKA","https://fortnite.gg/img/items/6468/icon.png?11","https://fortnite.gg/cosmetics?id=6468"]], sidekicks:[] },
+  { name:"Neymar Jr", wiki:"Neymar_Jr", tag:"Icon", img:"https://images.ctfassets.net/3mv54pzvptwz/6oJzlRDezQnifoYmLZqKSp/99427b638659d67724c3d3b2635b8907/neymar-jr-puma-logo-png_seeklogo-430750.png",
+    skins:[["NEYMAR JR","https://fortnite.gg/img/items/4683/icon.png?7","https://fortnite.gg/cosmetics?id=4683"]], sidekicks:[] },
+  { name:"Nick Eh 30", wiki:"Nick_Eh_30", tag:"Icon",
+    skins:[["NICK EH 30","https://fortnite.gg/img/items/12580/icon.png?8","https://fortnite.gg/cosmetics?id=12580"]], sidekicks:[] },
+  { name:"Ninja", wiki:"Ninja_(gamer)", tag:"Icon", img:"https://1000logos.net/wp-content/uploads/2023/01/Ninja-logo.png",
+    skins:[["NINJA","https://fortnite.gg/img/items/343/icon.png?16","https://fortnite.gg/cosmetics?id=343"]], sidekicks:[] },
+  { name:"Patrick Mahomes", wiki:"Patrick_Mahomes", tag:"Icon", img:"https://framerusercontent.com/images/1HVaOOR0B886F9wSVhaLGyo5Rg.svg?width=43&height=55",
+    skins:[["PATRICK MAHOMES","https://fortnite.gg/img/items/8235/icon.png?8","https://fortnite.gg/cosmetics?id=8235"]], sidekicks:[] },
+  { name:"Playboi Carti", wiki:"Playboi_Carti", tag:"Icon", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Playboi_Carti_signature.svg/330px-Playboi_Carti_signature.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    skins:[["PLAYBOI CARTI","https://fortnite.gg/img/items/21210/icon.png?2","https://fortnite.gg/cosmetics?id=21210"]], sidekicks:[] },
+  { name:"Post Malone", wiki:"Post_Malone", tag:"Icon", img:"https://shop.postmalone.com/cdn/shop/files/POST-00063-Stoney10yr-logo-R1_77325790-ce96-4d2c-8b2a-86504a2a71a2.png?v=1795009518&width=500",
+    skins:[["POST MALONE","https://fortnite.gg/img/items/25571/icon.png?2","https://fortnite.gg/cosmetics?id=25571"]], sidekicks:[] },
+  { name:"A$AP Rocky", wiki:"A$AP Rocky", tag:"Icon", img:"https://asaprocky.com/images/title4x.png",
+    skins:[["ROCKY RUGAHAND","https://fortnite.gg/img/items/24990/icon.png?3","https://fortnite.gg/cosmetics?id=24990"]], sidekicks:[] },
+  { name:"Rubius", wiki:"El_Rubius", tag:"Icon", img:"https://fortnite.gg/img/items/14819/featured.png?15",
+    skins:[["RUBIUS","https://fortnite.gg/img/items/14799/icon.png?7","https://fortnite.gg/cosmetics?id=14799"]], sidekicks:[] },
+  { name:"Sabrina Carpenter", wiki:"Sabrina Carpenter", tag:"Icon", img:"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://sabrinacarpenter.com&size=128",
+    skins:[["SABRINA CARPENTER","https://fortnite.gg/img/items/17569/icon.png?2","https://fortnite.gg/cosmetics?id=17569"]], sidekicks:[] },
+  { name:"Shakira", wiki:"Shakira", tag:"Icon", img:"https://www.shakira.com/wp-content/themes/shakira/dist/ls25/img/star.png",
+    skins:[["SHAKIRA","https://fortnite.gg/img/items/25363/icon.png?2","https://fortnite.gg/cosmetics?id=25363"]], sidekicks:[] },
+  { name:"Shaquille O'Neal", wiki:"Shaq", tag:"Icon", img:"https://shaq.com/cdn/shop/files/SHAQ_TM_white.png?v=1706029035&width=370",
+    skins:[["SHAQ (DJ DIESEL)","https://fortnite.gg/img/items/15000/icon.png?7","https://fortnite.gg/cosmetics?id=15000"]], sidekicks:[] },
+  { name:"Shirakami Fubuki", wiki:"Shirakami_Fubuki", tag:"Icon", img:"https://fbkingdom.hololivepro.com/wp-content/themes/fbkingdom_after/assets/images/logo/logo_fbkingdom.svg",
+    skins:[["SHIRAKAMI FUBUKI","https://fortnite.gg/img/items/25548/icon.png?2","https://fortnite.gg/cosmetics?id=25548"]], sidekicks:[] },
+  { name:"Shohei Ohtani", wiki:"Shohei Ohtani", tag:"Icon", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Shohei_Ohtani_sig.svg/330px-Shohei_Ohtani_sig.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    skins:[["SHOHEI OHTANI","https://fortnite.gg/img/items/17151/icon.png?2","https://fortnite.gg/cosmetics?id=17151"]], sidekicks:[] },
+  { name:"Eminem", wiki:"Eminem", tag:"Icon", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d0/Eminem_logo.svg/500px-Eminem_logo.svg.png?utm_source=it.wikipedia.org&utm_campaign=index&utm_content=thumbnail",
+    skins:[["SLIM SHADY","https://fortnite.gg/img/items/10770/icon.png?24","https://fortnite.gg/cosmetics?id=10770"]], sidekicks:[] },
+  { name:"Snoop Dogg", wiki:"Snoop Dogg", tag:"Icon", img:"https://snoopdogg.com/wp-content/uploads/2021/01/snoop-logo.svg",
+    skins:[["SNOOP DOGG","https://fortnite.gg/img/items/15262/icon.png?8","https://fortnite.gg/cosmetics?id=15262"]], sidekicks:[] },
+  { name:"Son Heung-min", wiki:"Son_Heung-min", tag:"Icon",
+    skins:[["SONNY","https://fortnite.gg/img/items/18820/icon.png?3","https://fortnite.gg/cosmetics?id=18820"]], sidekicks:[] },
+  { name:"Olivia Rodrigo", wiki:"Olivia_Rodrigo", tag:"Icon", img:"https://store.oliviarodrigo.com/cdn/shop/files/39fda932fasM_130906ff-90cb-484e-bbea-469067033fe1.png?v=1775144083&width=100",
+    skins:[["SOUR OLIVIA RODRIGO","https://fortnite.gg/img/items/23569/icon.png?2","https://fortnite.gg/cosmetics?id=23569"]], sidekicks:[] },
+  { name:"SypherPK", wiki:"SypherPK", tag:"Icon",
+    skins:[["SYPHERPK","https://fortnite.gg/img/items/8334/icon.png?10","https://fortnite.gg/cosmetics?id=8334"]], sidekicks:[] },
+  { name:"Stone Cold Steve Austin", wiki:"Stone Cold Steve Austin", tag:"Icon", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a4/Stone_Cold_Steve_Austin_Signature.png/330px-Stone_Cold_Steve_Austin_Signature.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    skins:[["STONE COLD STEVE AUSTIN","https://fortnite.gg/img/items/22763/icon.png?2","https://fortnite.gg/cosmetics?id=22763"]], sidekicks:[] },
+  { name:"The Kid Laroi", wiki:"The_Kid_Laroi", tag:"Icon", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/7/70/The_Kid_Laroi_sig.svg/330px-The_Kid_Laroi_sig.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    skins:[["THE KID LAROI","https://fortnite.gg/img/items/9040/icon.png?8","https://fortnite.gg/cosmetics?id=9040"]], sidekicks:[] },
+  { name:"The Weeknd", wiki:"The_Weeknd", tag:"Icon", img:"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://theweeknd.com&size=128",
+    skins:[["THE WEEKND","https://fortnite.gg/img/items/10966/icon.png?6","https://fortnite.gg/cosmetics?id=10966"]], sidekicks:[] },
+  { name:"TheGrefg", wiki:"TheGrefg", tag:"Icon", img:"https://thegrefg.com/cdn/shop/files/Fondoblanco.png?v=1779963115",
+    skins:[["THEGREFG","https://fortnite.gg/img/items/4293/icon.png?11","https://fortnite.gg/cosmetics?id=4293"]], sidekicks:[] },
+  { name:"Travis Scott", wiki:"Travis Scott", tag:"Icon", img:"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://travisscott.com&size=128",
+    skins:[["TRAVIS SCOTT","https://fortnite.gg/img/items/251/icon.png?11","https://fortnite.gg/cosmetics?id=251"]], sidekicks:[] },
+  { name:"Triple Threat", wiki:"", tag:"Icon",
+    skins:[["TRIPLE THREAT MOXIE","https://fortnite.gg/img/items/22626/icon.png?4","https://fortnite.gg/cosmetics?id=22626"],["TRIPLE THREAT REDDYSH","https://fortnite.gg/img/items/22625/icon.png?4","https://fortnite.gg/cosmetics?id=22625"],["TRIPLE THREAT SOMMERSET","https://fortnite.gg/img/items/22624/icon.png?4","https://fortnite.gg/cosmetics?id=22624"]], sidekicks:[] },
+  { name:"Tyler, the Creator", wiki:"Tyler,_the_Creator", tag:"Icon", img:"https://officialpsds.com/imageview/7w/9z/7w9z18_small.png?1521316575",
+    skins:[["TYLER, THE CREATOR","https://fortnite.gg/img/items/20789/icon.png?2","https://fortnite.gg/cosmetics?id=20789"]], sidekicks:[] },
+  { name:"Typical Gamer", wiki:"Typical_Gamer", tag:"Icon", img:"https://fortnite.gg/img/items/23084/icon.png?1",
+    skins:[["TYPICAL GAMER","https://fortnite.gg/img/items/23086/icon.png?3","https://fortnite.gg/cosmetics?id=23086"]], sidekicks:[] },
+  { name:"Usada Pekora", wiki:"Usada_Pekora", tag:"Icon", img:"https://static.wikia.nocookie.net/logopedia/images/6/65/Usada_Pekora.png/revision/latest?cb=20250125193822",
+    skins:[["USADA PEKORA","https://fortnite.gg/img/items/25547/icon.png?2","https://fortnite.gg/cosmetics?id=25547"]], sidekicks:[] },
+  { name:"Undertaker", wiki:"The_Undertaker", tag:"Icon", img:"https://sixfeetundermerch.com/cdn/shop/files/SixFeetUnder-Logo.png?v=1708526139&width=300",
+    skins:[["UNDERTAKER","https://fortnite.gg/img/items/17748/icon.png?2","https://fortnite.gg/cosmetics?id=17748"]], sidekicks:[] },
+  { name:"Vini Jr.", wiki:"Vini_Jr", tag:"Icon", img:"https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://institutovinijr.org.br&size=128",
+    skins:[["VINI JR.","https://fortnite.gg/img/items/23330/icon.png?2","https://fortnite.gg/cosmetics?id=23330"]], sidekicks:[] },
+  { name:"Yeat", wiki:"Yeat", tag:"Icon", img:"https://yeatofficial.com/cdn/shop/files/LSC_LOGO_2026_1_180x.png?v=1783548139",
+    skins:[["YEAT","https://fortnite.gg/img/items/24814/icon.png?3","https://fortnite.gg/cosmetics?id=24814"]], sidekicks:[] },
+  { name:"Goat Simulator", wiki:"Goat_Simulator", tag:"Gaming Legends", img:"https://images-wixmp-ed30a86b8c4ca887773594c2.wixmp.com/f/8b4fa5bc-c75c-4d90-b85b-10f43293aaa0/dlmugmx-cd49d320-91e7-41b4-ba7c-75cc090facfd.png?token=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1cm46YXBwOjdlMGQxODg5ODIyNjQzNzNhNWYwZDQxNWVhMGQyNmUwIiwiaXNzIjoidXJuOmFwcDo3ZTBkMTg4OTgyMjY0MzczYTVmMGQ0MTVlYTBkMjZlMCIsIm9iaiI6W1t7InBhdGgiOiIvZi84YjRmYTViYy1jNzVjLTRkOTAtYjg1Yi0xMGY0MzI5M2FhYTAvZGxtdWdteC1jZDQ5ZDMyMC05MWU3LTQxYjQtYmE3Yy03NWNjMDkwZmFjZmQucG5nIn1dXSwiYXVkIjpbInVybjpzZXJ2aWNlOmZpbGUuZG93bmxvYWQiXX0.axyXsx8Y1oOBTyVNG0DQKDZTF3lY34oItxdlNVRTq0k",
+    skins:[["A GOAT","https://fortnite.gg/img/items/8459/icon.png?9","https://fortnite.gg/cosmetics?id=8459"]], sidekicks:[] },
+  { name:"Cyberpunk 2077", wiki:"Cyberpunk 2077", tag:"Gaming Legends", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e6/Cyberpunk_2077_logo.svg/1920px-Cyberpunk_2077_logo.svg.png?utm_source=commons.wikimedia.org&utm_campaign=index&utm_content=thumbnail&_=20210602131716",
+    skins:[["ADAM SMASHER","https://fortnite.gg/img/items/22472/icon.png?3","https://fortnite.gg/cosmetics?id=22472"],["JOHNNY SILVERHAND","https://fortnite.gg/img/items/16091/icon.png?3","https://fortnite.gg/cosmetics?id=16091"],["V","https://fortnite.gg/img/items/16090/icon.png?3","https://fortnite.gg/cosmetics?id=16090"]], sidekicks:[] },
+  { name:"Neopets", wiki:"Neopets", tag:"Gaming Legends",
+    skins:[], sidekicks:[["AISHA","https://fortnite.gg/img/items/23618/icon.png?1","https://fortnite.gg/cosmetics?id=23618"]] },
+  { name:"Alan Wake", wiki:"Alan_Wake", tag:"Gaming Legends", img:"https://upload.wikimedia.org/wikipedia/fr/1/1c/Alan_Wake_logo_white.png?utm_source=fr.wikipedia.org&utm_campaign=index&utm_content=original",
+    skins:[["ALAN WAKE","https://fortnite.gg/img/items/10568/icon.png?6","https://fortnite.gg/cosmetics?id=10568"]], sidekicks:[] },
+  { name:"Horizon", wiki:"Horizon_(video_game_series)", tag:"Gaming Legends", img:"https://upload.wikimedia.org/wikipedia/commons/6/66/Horizon_game_series_logo.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["ALOY","https://fortnite.gg/img/items/4651/icon.png?9","https://fortnite.gg/cosmetics?id=4651"]], sidekicks:[] },
+  { name:"League of Legends", wiki:"League_of_Legends", tag:"Gaming Legends",
+    skins:[["ARCANE JINX","https://fortnite.gg/img/items/5786/icon.png?9","https://fortnite.gg/cosmetics?id=5786"],["ARCANE VI","https://fortnite.gg/img/items/6271/icon.png?10","https://fortnite.gg/cosmetics?id=6271"]], sidekicks:[] },
+  { name:"Street Fighter", wiki:"Street_Fighter", tag:"Gaming Legends",
+    skins:[["BLANKA","https://fortnite.gg/img/items/6719/icon.png?8","https://fortnite.gg/cosmetics?id=6719"],["CAMMY","https://fortnite.gg/img/items/5284/icon.png?9","https://fortnite.gg/cosmetics?id=5284"],["CHUN-LI","https://fortnite.gg/img/items/4400/icon.png?9","https://fortnite.gg/cosmetics?id=4400"],["GUILE","https://fortnite.gg/img/items/5283/icon.png?9","https://fortnite.gg/cosmetics?id=5283"],["RYU","https://fortnite.gg/img/items/4399/icon.png?9","https://fortnite.gg/cosmetics?id=4399"],["SAKURA","https://fortnite.gg/img/items/6720/icon.png?29","https://fortnite.gg/cosmetics?id=6720"]], sidekicks:[] },
+  { name:"Solo Leveling", wiki:"", tag:"Gaming Legends", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/5/54/Solo_Leveling_English_logo.svg/3840px-Solo_Leveling_English_logo.svg.png?utm_source=it.wikipedia.org&utm_campaign=index&utm_content=thumbnail",
+    skins:[["BLOOD-RED COMMANDER IGRIS","https://fortnite.gg/img/items/22023/icon.png?2","https://fortnite.gg/cosmetics?id=22023"],["CHA HAE-IN","https://fortnite.gg/img/items/22024/icon.png?2","https://fortnite.gg/cosmetics?id=22024"],["SUNG JINWOO","https://fortnite.gg/img/items/21997/icon.png?2","https://fortnite.gg/cosmetics?id=21997"]], sidekicks:[] },
+  { name:"Five Nights at Freddy's", wiki:"Five Nights at Freddy's", tag:"Gaming Legends",
+    skins:[["BONNIE THE RABBIT","https://fortnite.gg/img/items/24674/icon.png?2","https://fortnite.gg/cosmetics?id=24674"],["CHICA THE CHICKEN","https://fortnite.gg/img/items/24673/icon.png?2","https://fortnite.gg/cosmetics?id=24673"],["FOXY THE PIRATE","https://fortnite.gg/img/items/24669/icon.png?2","https://fortnite.gg/cosmetics?id=24669"],["FREDDY FAZBEAR","https://fortnite.gg/img/items/24666/icon.png?2","https://fortnite.gg/cosmetics?id=24666"]], sidekicks:[] },
+  { name:"End of Abyss", wiki:"", tag:"Gaming Legends", img:"https://image.api.playstation.com/vulcan/ap/rnd/202606/0121/917b9111427c30b3f7274b38a0cad1b6a39fd8826d347abd.png",
+    skins:[["CEL","https://fortnite.gg/img/items/24664/icon.png?2","https://fortnite.gg/cosmetics?id=24664"]], sidekicks:[] },
+  { name:"Resident Evil", wiki:"Resident_Evil", tag:"Gaming Legends", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/Resident_Evil_logo.svg/1920px-Resident_Evil_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["CHRIS REDFIELD","https://fortnite.gg/img/items/5692/icon.png?9","https://fortnite.gg/cosmetics?id=5692"],["CLAIRE REDFIELD","https://fortnite.gg/img/items/9390/icon.png?6","https://fortnite.gg/cosmetics?id=9390"],["GRACE ASHCROFT","https://fortnite.gg/img/items/22077/icon.png?2","https://fortnite.gg/cosmetics?id=22077"],["JILL VALENTINE","https://fortnite.gg/img/items/5693/icon.png?9","https://fortnite.gg/cosmetics?id=5693"],["LEON S. KENNEDY","https://fortnite.gg/img/items/9389/icon.png?6","https://fortnite.gg/cosmetics?id=9389"]], sidekicks:[] },
+  { name:"The Witcher", wiki:"The_Witcher_(video_game_series)", tag:"Gaming Legends",
+    skins:[["CIRI","https://fortnite.gg/img/items/9854/icon.png?4","https://fortnite.gg/cosmetics?id=9854"],["GERALT OF RIVIA","https://fortnite.gg/img/items/8765/icon.png?5","https://fortnite.gg/cosmetics?id=8765"],["YENNEFER OF VENGERBERG","https://fortnite.gg/img/items/9853/icon.png?4","https://fortnite.gg/cosmetics?id=9853"]], sidekicks:[] },
+  { name:"Rematch", wiki:"Rematch_(video_game)", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/4/4d/Rematch.png/revision/latest?cb=20241213124947",
+    skins:[["COACH GABI","https://fortnite.gg/img/items/23374/icon.png?3","https://fortnite.gg/cosmetics?id=23374"]], sidekicks:[] },
+  { name:"Destiny", wiki:"", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/3/3a/Destiny-Logo.png/revision/latest/scale-to-width-down/1000?cb=20210214154540",
+    skins:[["COMMANDER ZAVALA","https://fortnite.gg/img/items/8246/icon.png?8","https://fortnite.gg/cosmetics?id=8246"],["EXO STRANGER","https://fortnite.gg/img/items/8244/icon.png?8","https://fortnite.gg/cosmetics?id=8244"],["IKORA REY","https://fortnite.gg/img/items/8245/icon.png?8","https://fortnite.gg/cosmetics?id=8245"]], sidekicks:[] },
+  { name:"Crash Bandicoot", wiki:"Crash Bandicoot", tag:"Gaming Legends",
+    skins:[["CRASH BANDICOOT","https://fortnite.gg/img/items/24201/icon.png?3","https://fortnite.gg/cosmetics?id=24201"]], sidekicks:[] },
+  { name:"Overwatch", wiki:"Overwatch", tag:"Gaming Legends",
+    skins:[["D.VA","https://fortnite.gg/img/items/22936/icon.png?2","https://fortnite.gg/cosmetics?id=22936"],["GENJI","https://fortnite.gg/img/items/22932/icon.png?2","https://fortnite.gg/cosmetics?id=22932"],["KIRIKO","https://fortnite.gg/img/items/25285/icon.png?2","https://fortnite.gg/cosmetics?id=25285"],["MERCY","https://fortnite.gg/img/items/22938/icon.png?3","https://fortnite.gg/cosmetics?id=22938"],["TRACER","https://fortnite.gg/img/items/22933/icon.png?2","https://fortnite.gg/cosmetics?id=22933"],["WIDOWMAKER","https://fortnite.gg/img/items/25290/icon.png?3","https://fortnite.gg/cosmetics?id=25290"]], sidekicks:[] },
+  { name:"Bloons Tower Defense", wiki:"", tag:"Gaming Legends", img:"https://upload.wikimedia.org/wikipedia/commons/3/3c/Bloons_TD_6_logo.webp?utm_source=lld.wikipedia.org&utm_campaign=index&utm_content=original",
+    skins:[], sidekicks:[["DART MONKEY","https://fortnite.gg/img/items/22808/icon.png?2","https://fortnite.gg/cosmetics?id=22808"]] },
+  { name:"Dave the Diver", wiki:"", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/2/23/Dave_the_Diver.png/revision/latest/scale-to-width-down/1000?cb=20231207165113",
+    skins:[["DAVE THE DIVER","https://fortnite.gg/img/items/23584/icon.png?2","https://fortnite.gg/cosmetics?id=23584"]], sidekicks:[] },
+  { name:"Doom", wiki:"Doom_(franchise)", tag:"Gaming Legends",
+    skins:[["DOOM SLAYER","https://fortnite.gg/img/items/8777/icon.png?4","https://fortnite.gg/cosmetics?id=8777"]], sidekicks:[] },
+  { name:"Sonic the Hedgehog", wiki:"Sonic the Hedgehog", tag:"Gaming Legends",
+    skins:[["DR. EGGMAN","https://fortnite.gg/img/items/24000/icon.png?4","https://fortnite.gg/cosmetics?id=24000"],["KNUCKLES THE ECHIDNA","https://fortnite.gg/img/items/24139/icon.png?5","https://fortnite.gg/cosmetics?id=24139"],["SHADOW THE HEDGEHOG","https://fortnite.gg/img/items/24140/icon.png?5","https://fortnite.gg/cosmetics?id=24140"],["SONIC THE HEDGEHOG","https://fortnite.gg/img/items/23997/icon.png?3","https://fortnite.gg/cosmetics?id=23997"]], sidekicks:[["TAILS","https://fortnite.gg/img/items/24063/icon.png?2","https://fortnite.gg/cosmetics?id=24063"]] },
+  { name:"Control", wiki:"", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/a/ab/Control_2019.svg/revision/latest?cb=20210909134903",
+    skins:[["DYLAN FADEN","https://fortnite.gg/img/items/23994/icon.png?2","https://fortnite.gg/cosmetics?id=23994"]], sidekicks:[] },
+  { name:"Assassin's Creed", wiki:"Assassin's Creed", tag:"Gaming Legends",
+    skins:[["EIVOR VARINSDOTTIR","https://fortnite.gg/img/items/6638/icon.png?8","https://fortnite.gg/cosmetics?id=6638"],["EZIO AUDITORE","https://fortnite.gg/img/items/6484/icon.png?8","https://fortnite.gg/cosmetics?id=6484"]], sidekicks:[] },
+  { name:"Warframe", wiki:"Warframe", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/4/4b/Warframe.png/revision/latest?cb=20170603173226",
+    skins:[["EXCALIBUR","https://fortnite.gg/img/items/23662/icon.png?2","https://fortnite.gg/cosmetics?id=23662"]], sidekicks:[] },
+  { name:"Kernel Hearts", wiki:"", tag:"Gaming Legends", img:"https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://kernelhearts.com&size=128",
+    skins:[["FERNET","https://fortnite.gg/img/items/23981/icon.png?2","https://fortnite.gg/cosmetics?id=23981"]], sidekicks:[] },
+  { name:"Unreal Tournament", wiki:"Unreal Tournament", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/f/f2/UnrealTournament.png/revision/latest?cb=20201012063431",
+    skins:[["GAROG","https://fortnite.gg/img/items/15578/icon.png?3","https://fortnite.gg/cosmetics?id=15578"],["SAMAEL","https://fortnite.gg/img/items/15567/icon.png?3","https://fortnite.gg/cosmetics?id=15567"]], sidekicks:[] },
+  { name:"Screamer", wiki:"", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/c/c7/Screamer_2026.png/revision/latest/scale-to-width-down/1000?cb=20241213124638",
+    skins:[["HIROSHI JACKSON","https://fortnite.gg/img/items/24387/icon.png?2","https://fortnite.gg/cosmetics?id=24387"]], sidekicks:[] },
+  { name:"Poppy Playtime", wiki:"Poppy Playtime", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/f/fa/Poppy_Playtime_Logo.png/revision/latest/scale-to-width-down/1000?cb=20241213120311",
+    skins:[["HUGGY WUGGY","https://fortnite.gg/img/items/20391/icon.png?2","https://fortnite.gg/cosmetics?id=20391"]], sidekicks:[] },
+  { name:"Dead Space", wiki:"Dead Space", tag:"Gaming Legends",
+    skins:[["ISAAC CLARKE","https://fortnite.gg/img/items/9035/icon.png?4","https://fortnite.gg/cosmetics?id=9035"]], sidekicks:[] },
+  { name:"Persona", wiki:"Persona_(franchise)", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/8/80/Persona_5.svg/revision/latest?cb=20220501040342",
+    skins:[["JOKER (P5R)","https://fortnite.gg/img/items/24561/icon.png?2","https://fortnite.gg/cosmetics?id=24561"],["PANTHER (P5R)","https://fortnite.gg/img/items/24567/icon.png?2","https://fortnite.gg/cosmetics?id=24567"]], sidekicks:[["MORGANA (P5R)","https://fortnite.gg/img/items/24568/featured.png?5","https://fortnite.gg/cosmetics?id=24568"]] },
+  { name:"Kingdom Hearts", wiki:"Kingdom Hearts", tag:"Gaming Legends",
+    skins:[["KAIRI","https://fortnite.gg/img/items/24430/icon.png?2","https://fortnite.gg/cosmetics?id=24430"],["RIKU","https://fortnite.gg/img/items/24429/icon.png?2","https://fortnite.gg/cosmetics?id=24429"],["ROXAS","https://fortnite.gg/img/items/24420/icon.png?2","https://fortnite.gg/cosmetics?id=24420"],["SORA","https://fortnite.gg/img/items/24428/icon.png?2","https://fortnite.gg/cosmetics?id=24428"]], sidekicks:[] },
+  { name:"Gears of War", wiki:"Gears of War", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/f/f5/Gears_of_warlogo.png/revision/latest?cb=20241008145435",
+    skins:[["KAIT DIAZ","https://fortnite.gg/img/items/6131/icon.png?8","https://fortnite.gg/cosmetics?id=6131"],["MARCUS FENIX","https://fortnite.gg/img/items/6130/icon.png?8","https://fortnite.gg/cosmetics?id=6130"]], sidekicks:[] },
+  { name:"Mortal Kombat", wiki:"Mortal Kombat", tag:"Gaming Legends",
+    skins:[["KITANA (MK3)","https://fortnite.gg/img/items/17491/icon.png?2","https://fortnite.gg/cosmetics?id=17491"],["RAIDEN (MK3)","https://fortnite.gg/img/items/17493/icon.png?2","https://fortnite.gg/cosmetics?id=17493"],["SCORPION (MK3)","https://fortnite.gg/img/items/17492/icon.png?2","https://fortnite.gg/cosmetics?id=17492"],["SUB-ZERO (MK3)","https://fortnite.gg/img/items/16910/icon.png?3","https://fortnite.gg/cosmetics?id=16910"]], sidekicks:[] },
+  { name:"Crimson Desert", wiki:"Crimson Desert", tag:"Gaming Legends", img:"https://cdn2.steamgriddb.com/logo_thumb/a31fd3f5dd26ba7e221ff75800b46ae7.png",
+    skins:[["KLIFF","https://fortnite.gg/img/items/22154/icon.png?4","https://fortnite.gg/cosmetics?id=22154"]], sidekicks:[] },
+  { name:"God of War", wiki:"God_of_War_(franchise)", tag:"Gaming Legends", img:"https://upload.wikimedia.org/wikipedia/en/b/b5/God_of_War_%28Norse%29_logo.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["KRATOS","https://fortnite.gg/img/items/3278/icon.png?8","https://fortnite.gg/cosmetics?id=3278"]], sidekicks:[] },
+  { name:"Tomb Raider", wiki:"Tomb Raider", tag:"Gaming Legends",
+    skins:[["LARA CROFT","https://fortnite.gg/img/items/4489/icon.png?6","https://fortnite.gg/cosmetics?id=4489"],["LARA CROFT (2000S)","https://fortnite.gg/img/items/17305/icon.png?2","https://fortnite.gg/cosmetics?id=17305"]], sidekicks:[] },
+  { name:"Borderlands", wiki:"Borderlands", tag:"Gaming Legends", img:"https://upload.wikimedia.org/wikipedia/en/0/09/BorderlandsLogo.gif?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["LILITH","https://fortnite.gg/img/items/24211/icon.png?4","https://fortnite.gg/cosmetics?id=24211"],["MAD MOXXI","https://fortnite.gg/img/items/19144/icon.png?2","https://fortnite.gg/cosmetics?id=19144"],["PSYCHO BANDIT","https://fortnite.gg/img/items/430/icon.png?6","https://fortnite.gg/cosmetics?id=430"]], sidekicks:[] },
+  { name:"Halo", wiki:"Halo_(franchise)", tag:"Gaming Legends", img:"https://upload.wikimedia.org/wikipedia/commons/8/83/Halo-Logo.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["MASTER CHIEF","https://fortnite.gg/img/items/3281/icon.png?9","https://fortnite.gg/cosmetics?id=3281"],["UNSC SPARTAN","https://fortnite.gg/img/items/19242/icon.png?3","https://fortnite.gg/cosmetics?id=19242"]], sidekicks:[] },
+  { name:"Mega Man", wiki:"Mega Man", tag:"Gaming Legends", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/9/95/Mega_Man_logo.svg/1920px-Mega_Man_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["MEGA MAN (DUAL OVERRIDE)","https://fortnite.gg/img/items/24351/icon.png?2","https://fortnite.gg/cosmetics?id=24351"],["MEGA MAN X","https://fortnite.gg/img/items/24350/icon.png?2","https://fortnite.gg/cosmetics?id=24350"],["ZERO (MEGA MAN)","https://fortnite.gg/img/items/24349/icon.png?2","https://fortnite.gg/cosmetics?id=24349"]], sidekicks:[["RUSH (MEGA MAN)","https://fortnite.gg/img/items/24341/icon.png?2","https://fortnite.gg/cosmetics?id=24341"]] },
+  { name:"Doki Doki Literature Club!", wiki:"Doki Doki Literature Club!", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/a/ac/Doki_Doki_Literature_Club_Logo.png/revision/latest/scale-to-width-down/1000?cb=20210703202454",
+    skins:[["MONIKA","https://fortnite.gg/img/items/25340/icon.png?2","https://fortnite.gg/cosmetics?id=25340"],["NATSUKI","https://fortnite.gg/img/items/25341/icon.png?2","https://fortnite.gg/cosmetics?id=25341"],["SAYORI","https://fortnite.gg/img/items/25339/icon.png?2","https://fortnite.gg/cosmetics?id=25339"],["YURI","https://fortnite.gg/img/items/25338/icon.png?2","https://fortnite.gg/cosmetics?id=25338"]], sidekicks:[] },
+  { name:"The Elder Scrolls Online", wiki:"The Elder Scrolls Online", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/8/81/The_Elder_Scrolls_-_Online.png/revision/latest/scale-to-width-down/1000?cb=20220612212817",
+    skins:[["NORD WARRIOR","https://fortnite.gg/img/items/9929/icon.png?4","https://fortnite.gg/cosmetics?id=9929"]], sidekicks:[] },
+  { name:"Peak", wiki:"", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/6/6a/PEAK_Video_Game_Logo.png/revision/latest/scale-to-width-down/1000?cb=20250603203225",
+    skins:[["PEAK SCOUT","https://fortnite.gg/img/items/22404/icon.png?4","https://fortnite.gg/cosmetics?id=22404"]], sidekicks:[] },
+  { name:"Arknights: Endfield", wiki:"Arknights:_Endfield", tag:"Gaming Legends", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Arknights_Endfield_logo.svg/1920px-Arknights_Endfield_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["PERLICA","https://fortnite.gg/img/items/23975/icon.png?2","https://fortnite.gg/cosmetics?id=23975"]], sidekicks:[] },
+  { name:"Metal Gear", wiki:"Metal Gear", tag:"Gaming Legends", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bf/Metal_Gear_franchise_logo.svg/1920px-Metal_Gear_franchise_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["RAIDEN","https://fortnite.gg/img/items/11219/icon.png?5","https://fortnite.gg/cosmetics?id=11219"],["SOLID SNAKE","https://fortnite.gg/img/items/10818/icon.png?6","https://fortnite.gg/cosmetics?id=10818"]], sidekicks:[] },
+  { name:"R.E.P.O.", wiki:"", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/e/e8/REPO_Logo.png/revision/latest/scale-to-width-down/1000?cb=20251020152617",
+    skins:[["SEMIBOT","https://fortnite.gg/img/items/20371/icon.png?2","https://fortnite.gg/cosmetics?id=20371"]], sidekicks:[] },
+  { name:"Pac-Man", wiki:"", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/1/19/Pac-Man.svg/revision/latest?cb=20210811091954",
+    skins:[], sidekicks:[["PAC-MAN","https://fortnite.gg/img/items/24514/icon.png?1","https://fortnite.gg/cosmetics?id=24514"]] },
+  { name:"Honkai: Star Rail", wiki:"Honkai: Star Rail", tag:"Gaming Legends",
+    skins:[["STELLARON HUNTER BLADE","https://fortnite.gg/img/items/22069/icon.png?2","https://fortnite.gg/cosmetics?id=22069"],["STELLARON HUNTER KAFKA","https://fortnite.gg/img/items/22070/icon.png?2","https://fortnite.gg/cosmetics?id=22070"]], sidekicks:[] },
+  { name:"Spyro", wiki:"Spyro", tag:"Gaming Legends",
+    skins:[], sidekicks:[["SPYRO THE DRAGON","https://fortnite.gg/img/items/24207/icon.png?1","https://fortnite.gg/cosmetics?id=24207"]] },
+  { name:"Super Meat Boy", wiki:"", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/0/0f/Super_Meat_Boy_Logo.svg/revision/latest?cb=20201125153102",
+    skins:[], sidekicks:[["SUPER MEAT BOY","https://fortnite.gg/img/items/22455/icon.png?1","https://fortnite.gg/cosmetics?id=22455"]] },
+  { name:"Hollow Knight", wiki:"", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/9/96/Hollow_Knight.svg/revision/latest?cb=20220430220711",
+    skins:[], sidekicks:[["THE KNIGHT","https://fortnite.gg/img/items/24788/icon.png?1","https://fortnite.gg/cosmetics?id=24788"]] },
+  { name:"Fallout", wiki:"Fallout_(franchise)", tag:"Gaming Legends",
+    skins:[["T-60 POWER ARMOR","https://fortnite.gg/img/items/12404/icon.png?6","https://fortnite.gg/cosmetics?id=12404"]], sidekicks:[] },
+  { name:"99 Nights in the Forest", wiki:"", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/a/a9/99NightsInTheForest.png/revision/latest?cb=20251129195920",
+    skins:[["THE DEER","https://fortnite.gg/img/items/24793/icon.png?2","https://fortnite.gg/cosmetics?id=24793"]], sidekicks:[] },
+  { name:"Lethal Company", wiki:"", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/9/9d/Lethal_Company.png/revision/latest?cb=20231126145436",
+    skins:[["THE EMPLOYEE","https://fortnite.gg/img/items/12411/icon.png?5","https://fortnite.gg/cosmetics?id=12411"]], sidekicks:[] },
+  { name:"Reanimal", wiki:"", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/a/a0/REANIMAL.png/revision/latest/scale-to-width-down/1000?cb=20240821164041",
+    skins:[["THE GIRL","https://fortnite.gg/img/items/25621/icon.png?2","https://fortnite.gg/cosmetics?id=25621"]], sidekicks:[] },
+  { name:"Deep Rock Galactic", wiki:"Deep Rock Galactic", tag:"Gaming Legends", img:"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRtJF9z6cpp82mYYc7bubLfgRduTakBvIORQm-UYkC3Ng&s",
+    skins:[["THE SCOUT","https://fortnite.gg/img/items/19679/icon.png?2","https://fortnite.gg/cosmetics?id=19679"]], sidekicks:[] },
+  { name:"Cronos: The New Dawn", wiki:"", tag:"Gaming Legends", img:"https://p325k7wa.twic.pics/high/cronos/cronos-the-new-dawn/00-page-setup/CTND-logo.png?twic=v1/step=10/quality=80",
+    skins:[["THE TRAVELER","https://fortnite.gg/img/items/22796/icon.png?2","https://fortnite.gg/cosmetics?id=22796"]], sidekicks:[] },
+  { name:"Hello Neighbor", wiki:"Hello_Neighbor_(franchise)", tag:"Gaming Legends",
+    skins:[["THEODORE PETERSON","https://fortnite.gg/img/items/25616/icon.png?2","https://fortnite.gg/cosmetics?id=25616"]], sidekicks:[] },
+  { name:"John Carpenter's Toxic Commando", wiki:"", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/2/29/John_Carpenter%27s_Toxic_Commando.png/revision/latest/scale-to-width-down/1000?cb=20230608232837",
+    skins:[["WALTER IRONS","https://fortnite.gg/img/items/24340/icon.png?4","https://fortnite.gg/cosmetics?id=24340"]], sidekicks:[] },
+  { name:"Avatar: The Last Airbender", wiki:"Avatar: The Last Airbender", tag:"Cinema",
+    skins:[["AANG","https://fortnite.gg/img/items/11910/icon.png?5","https://fortnite.gg/cosmetics?id=11910"],["KATARA","https://fortnite.gg/img/items/11909/icon.png?5","https://fortnite.gg/cosmetics?id=11909"],["KORRA","https://fortnite.gg/img/items/11567/icon.png?7","https://fortnite.gg/cosmetics?id=11567"],["TOPH BEIFONG","https://fortnite.gg/img/items/11914/icon.png?5","https://fortnite.gg/cosmetics?id=11914"],["ZUKO","https://fortnite.gg/img/items/11916/icon.png?5","https://fortnite.gg/cosmetics?id=11916"]], sidekicks:[] },
+  { name:"Creed", wiki:"", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/d/d0/Creed.png/revision/latest/scale-to-width-down/1000?cb=20160416030811",
+    skins:[["ADONIS CREED","https://fortnite.gg/img/items/9267/icon.png?8","https://fortnite.gg/cosmetics?id=9267"]], sidekicks:[] },
+  { name:"The Odyssey", wiki:"", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/2/2c/The_Odyssey.svg/revision/latest/scale-to-width-down/1000?cb=20261129134442",
+    skins:[["AGAMEMNON","https://fortnite.gg/img/items/23769/icon.png?2","https://fortnite.gg/cosmetics?id=23769"],["ODYSSEUS","https://fortnite.gg/img/items/23742/icon.png?2","https://fortnite.gg/cosmetics?id=23742"]], sidekicks:[] },
+  { name:"Hazbin Hotel", wiki:"Hazbin Hotel", tag:"Cinema",
+    skins:[["ALASTOR","https://fortnite.gg/img/items/24883/icon.png?2","https://fortnite.gg/cosmetics?id=24883"],["PRINCESS CHARLIE MORNINGSTAR","https://fortnite.gg/img/items/24884/icon.png?2","https://fortnite.gg/cosmetics?id=24884"],["VAGATHA","https://fortnite.gg/img/items/24885/icon.png?2","https://fortnite.gg/cosmetics?id=24885"]], sidekicks:[] },
+  { name:"My Hero Academia", wiki:"My_Hero_Academia_(TV_series)", tag:"Cinema",
+    skins:[["ALL MIGHT","https://fortnite.gg/img/items/8960/icon.png?11","https://fortnite.gg/cosmetics?id=8960"],["DABI","https://fortnite.gg/img/items/12356/icon.png?5","https://fortnite.gg/cosmetics?id=12356"],["EIJIRO KIRISHIMA","https://fortnite.gg/img/items/10427/icon.png?7","https://fortnite.gg/cosmetics?id=10427"],["HIMIKO TOGA","https://fortnite.gg/img/items/12355/icon.png?5","https://fortnite.gg/cosmetics?id=12355"],["IZUKU MIDORIYA","https://fortnite.gg/img/items/8957/icon.png?9","https://fortnite.gg/cosmetics?id=8957"],["KATSUKI BAKUGO","https://fortnite.gg/img/items/8959/icon.png?9","https://fortnite.gg/cosmetics?id=8959"],["MINA ASHIDO","https://fortnite.gg/img/items/10430/icon.png?5","https://fortnite.gg/cosmetics?id=10430"],["OCHACO URARAKA","https://fortnite.gg/img/items/8958/icon.png?8","https://fortnite.gg/cosmetics?id=8958"],["SHOTO TODOROKI","https://fortnite.gg/img/items/10431/icon.png?5","https://fortnite.gg/cosmetics?id=10431"],["TOMURA SHIGARAKI","https://fortnite.gg/img/items/12357/icon.png?5","https://fortnite.gg/cosmetics?id=12357"]], sidekicks:[] },
+  { name:"Invincible", wiki:"Invincible_(TV_series)", tag:"Cinema", img:"https://upload.wikimedia.org/wikipedia/en/7/79/Invincible_title_card.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["ALLEN THE ALIEN","https://fortnite.gg/img/items/17278/icon.png?2","https://fortnite.gg/cosmetics?id=17278"],["ATOM EVE","https://fortnite.gg/img/items/10734/icon.png?7","https://fortnite.gg/cosmetics?id=10734"],["DUPLI-KATE","https://fortnite.gg/img/items/17279/icon.png?2","https://fortnite.gg/cosmetics?id=17279"],["INVINCIBLE","https://fortnite.gg/img/items/10730/icon.png?7","https://fortnite.gg/cosmetics?id=10730"],["OMNI-MAN","https://fortnite.gg/img/items/10731/icon.png?7","https://fortnite.gg/cosmetics?id=10731"]], sidekicks:[] },
+  { name:"Dragon Ball", wiki:"Dragon Ball", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7d/Dragon_Ball_manga_1st_Japanese_edition_logo.svg/1920px-Dragon_Ball_manga_1st_Japanese_edition_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["ANDROID 17","https://fortnite.gg/img/items/14430/icon.png?5","https://fortnite.gg/cosmetics?id=14430"],["ANDROID 18","https://fortnite.gg/img/items/14433/icon.png?5","https://fortnite.gg/cosmetics?id=14433"],["BEERUS","https://fortnite.gg/img/items/8192/icon.png?6","https://fortnite.gg/cosmetics?id=8192"],["BULMA","https://fortnite.gg/img/items/8193/icon.png?6","https://fortnite.gg/cosmetics?id=8193"],["CELL","https://fortnite.gg/img/items/11020/icon.png?5","https://fortnite.gg/cosmetics?id=11020"],["FRIEZA","https://fortnite.gg/img/items/11011/icon.png?5","https://fortnite.gg/cosmetics?id=11011"],["GOKU BLACK","https://fortnite.gg/img/items/9614/icon.png?6","https://fortnite.gg/cosmetics?id=9614"],["PICCOLO","https://fortnite.gg/img/items/9069/icon.png?7","https://fortnite.gg/cosmetics?id=9069"],["SON GOHAN","https://fortnite.gg/img/items/9068/icon.png?8","https://fortnite.gg/cosmetics?id=9068"],["SON GOKU","https://fortnite.gg/img/items/8190/icon.png?6","https://fortnite.gg/cosmetics?id=8190"],["TRUNKS","https://fortnite.gg/img/items/14447/icon.png?5","https://fortnite.gg/cosmetics?id=14447"],["VEGETA","https://fortnite.gg/img/items/8191/icon.png?6","https://fortnite.gg/cosmetics?id=8191"]], sidekicks:[] },
+  { name:"Teenage Mutant Ninja Turtles", wiki:"Teenage Mutant Ninja Turtles", tag:"Cinema", img:"https://upload.wikimedia.org/wikipedia/commons/4/47/Teenage_Mutant_Ninja_Turtles_2022_franchise_logo.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["APRIL O'NEIL","https://fortnite.gg/img/items/11021/icon.png?6","https://fortnite.gg/cosmetics?id=11021"],["BEBOP","https://fortnite.gg/img/items/17780/icon.png?2","https://fortnite.gg/cosmetics?id=17780"],["CASEY JONES","https://fortnite.gg/img/items/17791/icon.png?2","https://fortnite.gg/cosmetics?id=17791"],["DONATELLO","https://fortnite.gg/img/items/11024/icon.png?6","https://fortnite.gg/cosmetics?id=11024"],["KRANG'S ANDROID","https://fortnite.gg/img/items/17782/icon.png?2","https://fortnite.gg/cosmetics?id=17782"],["LEONARDO","https://fortnite.gg/img/items/11025/icon.png?7","https://fortnite.gg/cosmetics?id=11025"],["MICHELANGELO","https://fortnite.gg/img/items/11015/icon.png?7","https://fortnite.gg/cosmetics?id=11015"],["RAPHAEL","https://fortnite.gg/img/items/11023/icon.png?6","https://fortnite.gg/cosmetics?id=11023"],["ROCKSTEADY","https://fortnite.gg/img/items/17784/icon.png?2","https://fortnite.gg/cosmetics?id=17784"],["SHREDDER","https://fortnite.gg/img/items/11320/icon.png?5","https://fortnite.gg/cosmetics?id=11320"],["SPLINTER","https://fortnite.gg/img/items/11322/icon.png?6","https://fortnite.gg/cosmetics?id=11322"]], sidekicks:[] },
+  { name:"Tron", wiki:"Tron (franchise)", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/Tron_franchise_logo.svg/1920px-Tron_franchise_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["ARES (TRON)","https://fortnite.gg/img/items/20219/icon.png?2","https://fortnite.gg/cosmetics?id=20219"]], sidekicks:[] },
+  { name:"Terrifier", wiki:"Terrifier_(film_series)", tag:"Cinema", img:"https://upload.wikimedia.org/wikipedia/en/a/a2/Terrifier_logo.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["ART THE CLOWN","https://fortnite.gg/img/items/20372/icon.png?2","https://fortnite.gg/cosmetics?id=20372"]], sidekicks:[] },
+  { name:"Evil Dead", wiki:"Evil Dead", tag:"Cinema",
+    skins:[["ASH WILLIAMS","https://fortnite.gg/img/items/8563/icon.png?4","https://fortnite.gg/cosmetics?id=8563"]], sidekicks:[] },
+  { name:"Black Clover", wiki:"Black_Clover_(TV_series)", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d6/Black_Clover_%28Japanese%29_logo.svg/1920px-Black_Clover_%28Japanese%29_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["ASTA","https://fortnite.gg/img/items/24762/icon.png?2","https://fortnite.gg/cosmetics?id=24762"],["NOELLE","https://fortnite.gg/img/items/24763/icon.png?2","https://fortnite.gg/cosmetics?id=24763"],["YUNO","https://fortnite.gg/img/items/24764/icon.png?2","https://fortnite.gg/cosmetics?id=24764"]], sidekicks:[] },
+  { name:"The Simpsons", wiki:"The Simpsons", tag:"Cinema",
+    skins:[["BART SIMPSON","https://fortnite.gg/img/items/20614/icon.png?2","https://fortnite.gg/cosmetics?id=20614"],["HOMER SIMPSON","https://fortnite.gg/img/items/20607/icon.png?3","https://fortnite.gg/cosmetics?id=20607"],["KRUSTY THE CLOWN","https://fortnite.gg/img/items/20615/icon.png?2","https://fortnite.gg/cosmetics?id=20615"],["LISA SIMPSON","https://fortnite.gg/img/items/20730/icon.png?2","https://fortnite.gg/cosmetics?id=20730"],["MARGE SIMPSON","https://fortnite.gg/img/items/20612/icon.png?3","https://fortnite.gg/cosmetics?id=20612"],["MOE SZYSLAK","https://fortnite.gg/img/items/20729/icon.png?2","https://fortnite.gg/cosmetics?id=20729"],["NED FLANDERS","https://fortnite.gg/img/items/20609/icon.png?3","https://fortnite.gg/cosmetics?id=20609"],["SCRATCHY","https://fortnite.gg/img/items/20736/icon.png?2","https://fortnite.gg/cosmetics?id=20736"]], sidekicks:[["ITCHY","https://fortnite.gg/img/items/20865/icon.png?1","https://fortnite.gg/cosmetics?id=20865"],["PLOPPER","https://fortnite.gg/img/items/20776/icon.png?1","https://fortnite.gg/cosmetics?id=20776"]] },
+  { name:"Beavis and Butt-Head", wiki:"Beavis and Butt-Head", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/Beavis_and_Butt-Head_logo.svg/1920px-Beavis_and_Butt-Head_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["BEAVIS","https://fortnite.gg/img/items/19711/icon.png?2","https://fortnite.gg/cosmetics?id=19711"],["BUTT-HEAD","https://fortnite.gg/img/items/19710/icon.png?2","https://fortnite.gg/cosmetics?id=19710"]], sidekicks:[] },
+  { name:"Beetlejuice", wiki:"Beetlejuice", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/0/04/BeetleJuice_logo.png/revision/latest?cb=20180226161113",
+    skins:[["BEETLEJUICE","https://fortnite.gg/img/items/24932/icon.png?3","https://fortnite.gg/cosmetics?id=24932"]], sidekicks:[] },
+  { name:"Ben 10", wiki:"Ben 10", tag:"Cinema",
+    skins:[["BEN TENNYSON","https://fortnite.gg/img/items/22800/icon.png?2","https://fortnite.gg/cosmetics?id=22800"],["GWEN TENNYSON","https://fortnite.gg/img/items/22801/icon.png?2","https://fortnite.gg/cosmetics?id=22801"]], sidekicks:[] },
+  { name:"Futurama", wiki:"Futurama", tag:"Cinema",
+    skins:[["BENDER BENDING RODRÍGUEZ","https://fortnite.gg/img/items/9952/icon.png?7","https://fortnite.gg/cosmetics?id=9952"],["PHILIP J. FRY","https://fortnite.gg/img/items/9956/icon.png?10","https://fortnite.gg/cosmetics?id=9956"],["TURANGA LEELA","https://fortnite.gg/img/items/9953/icon.png?7","https://fortnite.gg/cosmetics?id=9953"]], sidekicks:[] },
+  { name:"Saw", wiki:"Saw (franchise)", tag:"Cinema",
+    skins:[["BILLY","https://fortnite.gg/img/items/15034/icon.png?6","https://fortnite.gg/cosmetics?id=15034"]], sidekicks:[] },
+  { name:"Power Rangers", wiki:"Power Rangers", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/Power_Rangers_logo.svg/1920px-Power_Rangers_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["BLACK DINO RANGER","https://fortnite.gg/img/items/22038/icon.png?2","https://fortnite.gg/cosmetics?id=22038"],["BLACK RANGER","https://fortnite.gg/img/items/19463/icon.png?4","https://fortnite.gg/cosmetics?id=19463"],["BLUE RANGER","https://fortnite.gg/img/items/19460/icon.png?4","https://fortnite.gg/cosmetics?id=19460"],["DINO MEGAZORD","https://fortnite.gg/img/items/19246/icon.png?5","https://fortnite.gg/cosmetics?id=19246"],["GREEN RANGER","https://fortnite.gg/img/items/19250/icon.png?5","https://fortnite.gg/cosmetics?id=19250"],["LORD ZEDD","https://fortnite.gg/img/items/19839/icon.png?4","https://fortnite.gg/cosmetics?id=19839"],["PINK RANGER","https://fortnite.gg/img/items/19462/icon.png?4","https://fortnite.gg/cosmetics?id=19462"],["RED RANGER","https://fortnite.gg/img/items/19461/icon.png?4","https://fortnite.gg/cosmetics?id=19461"],["WHITE DINO RANGER","https://fortnite.gg/img/items/22037/icon.png?2","https://fortnite.gg/cosmetics?id=22037"],["YELLOW RANGER","https://fortnite.gg/img/items/19464/icon.png?4","https://fortnite.gg/cosmetics?id=19464"]], sidekicks:[] },
+  { name:"Bob's Burgers", wiki:"Bob's Burgers", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/Bob%27s_Burgers_Logo.svg/1920px-Bob%27s_Burgers_Logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["BOB BELCHER","https://fortnite.gg/img/items/18604/icon.png?2","https://fortnite.gg/cosmetics?id=18604"],["LINDA BELCHER","https://fortnite.gg/img/items/22886/icon.png?2","https://fortnite.gg/cosmetics?id=22886"]], sidekicks:[] },
+  { name:"Phineas and Ferb", wiki:"Phineas and Ferb", tag:"Cinema",
+    skins:[["BUFF PERRY","https://fortnite.gg/img/items/22564/icon.png?2","https://fortnite.gg/cosmetics?id=22564"],["DR. DOOFENSHMIRTZ","https://fortnite.gg/img/items/22565/icon.png?2","https://fortnite.gg/cosmetics?id=22565"]], sidekicks:[] },
+  { name:"One Piece", wiki:"One_Piece_(1999_TV_series)", tag:"Cinema",
+    skins:[["BUGGY","https://fortnite.gg/img/items/24979/icon.png?4","https://fortnite.gg/cosmetics?id=24979"],["MONKEY D. LUFFY","https://fortnite.gg/img/items/24977/icon.png?3","https://fortnite.gg/cosmetics?id=24977"],["MS. ALL SUNDAY","https://fortnite.gg/img/items/24991/icon.png?5","https://fortnite.gg/cosmetics?id=24991"],["NAMI","https://fortnite.gg/img/items/24975/icon.png?3","https://fortnite.gg/cosmetics?id=24975"],["PORTGAS D. ACE","https://fortnite.gg/img/items/24980/icon.png?4","https://fortnite.gg/cosmetics?id=24980"],["RORONOA ZORO","https://fortnite.gg/img/items/24976/icon.png?3","https://fortnite.gg/cosmetics?id=24976"],["SANJI","https://fortnite.gg/img/items/24981/icon.png?3","https://fortnite.gg/cosmetics?id=24981"],["USOPP","https://fortnite.gg/img/items/24984/icon.png?3","https://fortnite.gg/cosmetics?id=24984"]], sidekicks:[["TONY TONY CHOPPER","https://fortnite.gg/img/items/25137/icon.png?1","https://fortnite.gg/cosmetics?id=25137"]] },
+  { name:"Looney Tunes", wiki:"Looney Tunes", tag:"Cinema",
+    skins:[["BUGS BUNNY","https://fortnite.gg/img/items/22150/icon.png?5","https://fortnite.gg/cosmetics?id=22150"],["DAFFY DUCK","https://fortnite.gg/img/items/22414/icon.png?2","https://fortnite.gg/cosmetics?id=22414"],["LOLA BUNNY","https://fortnite.gg/img/items/22413/icon.png?2","https://fortnite.gg/cosmetics?id=22413"],["TUNE SQUAD LEBRON","https://fortnite.gg/img/items/5152/icon.png?10","https://fortnite.gg/cosmetics?id=5152"]], sidekicks:[] },
+  { name:"Transformers", wiki:"Transformers", tag:"Cinema", img:"https://upload.wikimedia.org/wikipedia/commons/e/e3/Transformers_2014_logo.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["BUMBLEBEE","https://fortnite.gg/img/items/10488/icon.png?6","https://fortnite.gg/cosmetics?id=10488"],["MEGATRON","https://fortnite.gg/img/items/10489/icon.png?6","https://fortnite.gg/cosmetics?id=10489"],["OPTIMUS PRIMAL","https://fortnite.gg/img/items/9691/icon.png?6","https://fortnite.gg/cosmetics?id=9691"],["OPTIMUS PRIME","https://fortnite.gg/img/items/9712/icon.png?5","https://fortnite.gg/cosmetics?id=9712"]], sidekicks:[] },
+  { name:"South Park", wiki:"", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/f/ff/South_park_sign.svg",
+    skins:[["BUTTERS STOTCH","https://fortnite.gg/img/items/21642/icon.png?2","https://fortnite.gg/cosmetics?id=21642"],["ERIC CARTMAN","https://fortnite.gg/img/items/21641/icon.png?2","https://fortnite.gg/cosmetics?id=21641"],["KENNY MCCORMICK","https://fortnite.gg/img/items/21643/icon.png?2","https://fortnite.gg/cosmetics?id=21643"],["KYLE BROFLOVSKI","https://fortnite.gg/img/items/21639/icon.png?2","https://fortnite.gg/cosmetics?id=21639"],["STAN MARSH","https://fortnite.gg/img/items/21640/icon.png?2","https://fortnite.gg/cosmetics?id=21640"]], sidekicks:[["TOWELIE","https://fortnite.gg/img/items/21646/icon.png?1","https://fortnite.gg/cosmetics?id=21646"]] },
+  { name:"Toy Story", wiki:"Toy Story (franchise)", tag:"Cinema",
+    skins:[["BUZZ LIGHTYEAR","https://fortnite.gg/img/items/22581/icon.png?2","https://fortnite.gg/cosmetics?id=22581"],["EMPEROR ZURG","https://fortnite.gg/img/items/22580/icon.png?2","https://fortnite.gg/cosmetics?id=22580"]], sidekicks:[["TOY STORY ALIEN","https://fortnite.gg/img/items/22582/icon.png?1","https://fortnite.gg/cosmetics?id=22582"]] },
+  { name:"Adventure Time", wiki:"Adventure Time", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/a/a6/Adventure_Time.svg/revision/latest?cb=20180502102239",
+    skins:[["CAKE THE CAT","https://fortnite.gg/img/items/21719/icon.png?2","https://fortnite.gg/cosmetics?id=21719"],["FINN THE HUMAN","https://fortnite.gg/img/items/17701/icon.png?2","https://fortnite.gg/cosmetics?id=17701"],["FIONNA THE HUMAN","https://fortnite.gg/img/items/21718/icon.png?2","https://fortnite.gg/cosmetics?id=21718"],["ICE KING","https://fortnite.gg/img/items/21720/icon.png?2","https://fortnite.gg/cosmetics?id=21720"],["JAKE THE DOG","https://fortnite.gg/img/items/17702/icon.png?2","https://fortnite.gg/cosmetics?id=17702"],["MARCELINE","https://fortnite.gg/img/items/17699/icon.png?2","https://fortnite.gg/cosmetics?id=17699"],["PRINCESS BUBBLEGUM","https://fortnite.gg/img/items/17700/icon.png?2","https://fortnite.gg/cosmetics?id=17700"],["THE EARL OF LEMONGRAB","https://fortnite.gg/img/items/21717/icon.png?2","https://fortnite.gg/cosmetics?id=21717"]], sidekicks:[["PEPPERMINT BUTLER","https://fortnite.gg/img/items/22078/icon.png?1","https://fortnite.gg/cosmetics?id=22078"]] },
+  { name:"Pirates of the Caribbean", wiki:"Pirates of the Caribbean", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a7/Pirates_of_the_Caribbean_logo.svg/1920px-Pirates_of_the_Caribbean_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["CAPTAIN BARBOSSA","https://fortnite.gg/img/items/12750/icon.png?10","https://fortnite.gg/cosmetics?id=12750"],["DAVY JONES","https://fortnite.gg/img/items/12747/icon.png?5","https://fortnite.gg/cosmetics?id=12747"],["ELIZABETH SWANN","https://fortnite.gg/img/items/12756/icon.png?5","https://fortnite.gg/cosmetics?id=12756"],["JACK SPARROW","https://fortnite.gg/img/items/12754/icon.png?5","https://fortnite.gg/cosmetics?id=12754"]], sidekicks:[] },
+  { name:"Peter Pan", wiki:"", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/f/f8/24A903FB-3A88-4997-AE47-C9F6E5CB5A75.png/revision/latest?cb=20180423174822",
+    skins:[["CAPTAIN HOOK","https://fortnite.gg/img/items/15207/icon.png?6","https://fortnite.gg/cosmetics?id=15207"]], sidekicks:[] },
+  { name:"Attack on Titan", wiki:"Attack_on_Titan_(TV_series)", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7b/Attack_on_Titan_logo.svg/1920px-Attack_on_Titan_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["CAPTAIN LEVI","https://fortnite.gg/img/items/9436/icon.png?7","https://fortnite.gg/cosmetics?id=9436"],["EREN JAEGER","https://fortnite.gg/img/items/9288/icon.png?5","https://fortnite.gg/cosmetics?id=9288"],["MIKASA ACKERMANN","https://fortnite.gg/img/items/9434/icon.png?8","https://fortnite.gg/cosmetics?id=9434"]], sidekicks:[] },
+  { name:"Dune", wiki:"Dune (franchise)", tag:"Cinema",
+    skins:[["CHANI","https://fortnite.gg/img/items/5659/icon.png?8","https://fortnite.gg/cosmetics?id=5659"],["PAUL ATREIDES","https://fortnite.gg/img/items/5658/icon.png?8","https://fortnite.gg/cosmetics?id=5658"]], sidekicks:[] },
+  { name:"Stranger Things", wiki:"", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/f/f5/Stranger_Things.svg/revision/latest?cb=20250612084933",
+    skins:[["CHIEF HOPPER","https://fortnite.gg/img/items/477/icon.png?7","https://fortnite.gg/cosmetics?id=477"],["DEMOGORGON","https://fortnite.gg/img/items/478/icon.png?8","https://fortnite.gg/cosmetics?id=478"],["DUSTIN HENDERSON","https://fortnite.gg/img/items/20847/icon.png?4","https://fortnite.gg/cosmetics?id=20847"],["ELEVEN","https://fortnite.gg/img/items/10638/icon.png?20","https://fortnite.gg/cosmetics?id=10638"],["LUCAS SINCLAIR","https://fortnite.gg/img/items/20848/icon.png?4","https://fortnite.gg/cosmetics?id=20848"],["MIKE WHEELER","https://fortnite.gg/img/items/20850/icon.png?4","https://fortnite.gg/cosmetics?id=20850"],["VECNA","https://fortnite.gg/img/items/20862/icon.png?2","https://fortnite.gg/cosmetics?id=20862"],["WILL BYERS","https://fortnite.gg/img/items/20849/icon.png?4","https://fortnite.gg/cosmetics?id=20849"]], sidekicks:[] },
+  { name:"Battle Breakers", wiki:"", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/fictionalcrossover/images/9/98/Battle_Breakers_Logo.png/revision/latest/scale-to-width-down/1200?cb=20221211055555",
+    skins:[["KUROHOMURA","https://fortnite.gg/img/items/401/icon.png?12","https://fortnite.gg/cosmetics?id=401"],["RAZOR","https://fortnite.gg/img/items/344/icon.png?12","https://fortnite.gg/cosmetics?id=344"]], sidekicks:[] },
+  { name:"Uncharted", wiki:"", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/9/9c/Uncharted_2015.png/revision/latest?cb=20150605231856",
+    skins:[["CHLOE FRAZER","https://fortnite.gg/img/items/6409/icon.png?7","https://fortnite.gg/cosmetics?id=6409"],["NATHAN DRAKE","https://fortnite.gg/img/items/6408/icon.png?7","https://fortnite.gg/cosmetics?id=6408"]], sidekicks:[] },
+  { name:"Family Guy", wiki:"Family Guy", tag:"Cinema",
+    skins:[["CLEVELAND BROWN","https://fortnite.gg/img/items/18606/icon.png?2","https://fortnite.gg/cosmetics?id=18606"],["GLENN QUAGMIRE","https://fortnite.gg/img/items/25790/icon.png?2","https://fortnite.gg/cosmetics?id=25790"],["LOIS GRIFFIN","https://fortnite.gg/img/items/22888/icon.png?2","https://fortnite.gg/cosmetics?id=22888"],["PETER GRIFFIN","https://fortnite.gg/img/items/10831/icon.png?6","https://fortnite.gg/cosmetics?id=10831"],["THE GIANT CHICKEN","https://fortnite.gg/img/items/11271/icon.png?7","https://fortnite.gg/cosmetics?id=11271"]], sidekicks:[["BRIAN GRIFFIN","https://fortnite.gg/img/items/25801/icon.png?1","https://fortnite.gg/cosmetics?id=25801"],["STEWIE GRIFFIN","https://fortnite.gg/img/items/25800/icon.png?1","https://fortnite.gg/cosmetics?id=25800"]] },
+  { name:"101 Dalmatians", wiki:"101 Dalmatians (franchise)", tag:"Cinema",
+    skins:[["CRUELLA DE VIL","https://fortnite.gg/img/items/15208/icon.png?6","https://fortnite.gg/cosmetics?id=15208"]], sidekicks:[] },
+  { name:"Game of Thrones", wiki:"Game_of_Thrones_(franchise)", tag:"Cinema",
+    skins:[["DAENERYS TARGARYEN","https://fortnite.gg/img/items/22397/icon.png?3","https://fortnite.gg/cosmetics?id=22397"],["JON SNOW","https://fortnite.gg/img/items/22381/icon.png?3","https://fortnite.gg/cosmetics?id=22381"],["NIGHT KING","https://fortnite.gg/img/items/22382/icon.png?3","https://fortnite.gg/cosmetics?id=22382"]], sidekicks:[["DIREWOLF PUP","https://fortnite.gg/img/items/24187/icon.png?2","https://fortnite.gg/cosmetics?id=24187"]] },
+  { name:"Danny Phantom", wiki:"Danny Phantom", tag:"Cinema",
+    skins:[["DANNY FENTON","https://fortnite.gg/img/items/21125/icon.png?4","https://fortnite.gg/cosmetics?id=21125"],["SAM MANSON","https://fortnite.gg/img/items/21124/icon.png?2","https://fortnite.gg/cosmetics?id=21124"]], sidekicks:[] },
+  { name:"Coco", wiki:"", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/e/ef/Coco.svg/revision/latest?cb=20180317094448",
+    skins:[], sidekicks:[["DANTE","https://fortnite.gg/img/items/25147/icon.png?1","https://fortnite.gg/cosmetics?id=25147"]] },
+  { name:"Scooby-Doo", wiki:"Scooby-Doo", tag:"Cinema",
+    skins:[["DAPHNE BLAKE","https://fortnite.gg/img/items/20260/icon.png?3","https://fortnite.gg/cosmetics?id=20260"],["FRED JONES","https://fortnite.gg/img/items/20273/icon.png?3","https://fortnite.gg/cosmetics?id=20273"],["SCOOBY-DOO","https://fortnite.gg/img/items/20267/icon.png?3","https://fortnite.gg/cosmetics?id=20267"],["SHAGGY ROGERS","https://fortnite.gg/img/items/20264/icon.png?3","https://fortnite.gg/cosmetics?id=20264"],["VELMA DINKLEY","https://fortnite.gg/img/items/20261/icon.png?3","https://fortnite.gg/cosmetics?id=20261"]], sidekicks:[] },
+  { name:"The Walking Dead", wiki:"The_Walking_Dead_(franchise)", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/The_Walking_Dead_2010_logo.svg/1920px-The_Walking_Dead_2010_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["DARYL DIXON","https://fortnite.gg/img/items/3268/icon.png?7","https://fortnite.gg/cosmetics?id=3268"],["MICHONNE","https://fortnite.gg/img/items/3282/icon.png?8","https://fortnite.gg/cosmetics?id=3282"],["NEGAN","https://fortnite.gg/img/items/17540/icon.png?2","https://fortnite.gg/cosmetics?id=17540"],["RICK GRIMES","https://fortnite.gg/img/items/5599/icon.png?7","https://fortnite.gg/cosmetics?id=5599"]], sidekicks:[] },
+  { name:"Puss in Boots", wiki:"", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/5/5f/Puss_in_Boots_title_with_2016_DreamWorks_wordmark.png/revision/latest/scale-to-width-down/1000?cb=20230608233523",
+    skins:[["DEATH (PUSS IN BOOTS)","https://fortnite.gg/img/items/25329/icon.png?2","https://fortnite.gg/cosmetics?id=25329"]], sidekicks:[["PUSS IN BOOTS","https://fortnite.gg/img/items/25334/icon.png?1","https://fortnite.gg/cosmetics?id=25334"]] },
+  { name:"Predator", wiki:"Predator_(franchise)", tag:"Cinema",
+    skins:[["DEK","https://fortnite.gg/img/items/24968/icon.png?3","https://fortnite.gg/cosmetics?id=24968"],["PREDATOR","https://fortnite.gg/img/items/4318/icon.png?3","https://fortnite.gg/cosmetics?id=4318"]], sidekicks:[] },
+  { name:"Back to the Future", wiki:"Back_to_the_Future_(franchise)", tag:"Cinema",
+    skins:[["DOC BROWN","https://fortnite.gg/img/items/21590/icon.png?2","https://fortnite.gg/cosmetics?id=21590"],["MARTY MCFLY","https://fortnite.gg/img/items/20915/icon.png?3","https://fortnite.gg/cosmetics?id=20915"]], sidekicks:[] },
+  { name:"John Wick", wiki:"John Wick", tag:"Cinema", img:"https://upload.wikimedia.org/wikipedia/en/4/44/John_Wick_%28franchise_logo%29.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["JOHN WICK","https://fortnite.gg/img/items/527/icon.png?9","https://fortnite.gg/cosmetics?id=527"],["SOFIA","https://fortnite.gg/img/items/528/icon.png?7","https://fortnite.gg/cosmetics?id=528"]], sidekicks:[["DOG (PEN & INK)","https://fortnite.gg/img/items/23184/icon.png?1","https://fortnite.gg/cosmetics?id=23184"]] },
+  { name:"Free Guy", wiki:"", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/2/27/Free_Guy_logo.png/revision/latest/scale-to-width-down/1000?cb=20230421052835",
+    skins:[["DUDE","https://fortnite.gg/img/items/5312/icon.png?9","https://fortnite.gg/cosmetics?id=5312"]], sidekicks:[] },
+  { name:"The Office", wiki:"The Office (American TV series)", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/8/80/The_Office_US_logo.svg/1920px-The_Office_US_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["DWIGHT SCHRUTE","https://fortnite.gg/img/items/21782/icon.png?2","https://fortnite.gg/cosmetics?id=21782"],["MICHAEL SCOTT","https://fortnite.gg/img/items/21783/icon.png?2","https://fortnite.gg/cosmetics?id=21783"]], sidekicks:[] },
+  { name:"LEGO Ninjago", wiki:"Lego Ninjago", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/Lego_Ninjago_logo.svg/1920px-Lego_Ninjago_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["EARTH MASTER COLE","https://fortnite.gg/img/items/21208/icon.png?4","https://fortnite.gg/cosmetics?id=21208"],["FIRE MASTER KAI","https://fortnite.gg/img/items/21200/icon.png?2","https://fortnite.gg/cosmetics?id=21200"],["ICE MASTER ZANE","https://fortnite.gg/img/items/21212/icon.png?4","https://fortnite.gg/cosmetics?id=21212"],["LIGHTNING MASTER JAY","https://fortnite.gg/img/items/21206/icon.png?4","https://fortnite.gg/cosmetics?id=21206"]], sidekicks:[] },
+  { name:"Ed, Edd n Eddy", wiki:"Ed, Edd n Eddy", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Ed%2C_Edd_n_Eddy.svg/1920px-Ed%2C_Edd_n_Eddy.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["ED","https://fortnite.gg/img/items/21807/icon.png?2","https://fortnite.gg/cosmetics?id=21807"]], sidekicks:[] },
+  { name:"Edward Scissorhands", wiki:"Edward Scissorhands", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/e/e0/Edward-scissorhands-movie-logo.png/revision/latest?cb=20151211194937",
+    skins:[["EDWARD SCISSORHANDS","https://fortnite.gg/img/items/15086/icon.png?4","https://fortnite.gg/cosmetics?id=15086"]], sidekicks:[] },
+  { name:"El Chapulín Colorado", wiki:"El Chapulín Colorado", tag:"Cinema",
+    skins:[["EL CHAPULÍN COLORADO","https://fortnite.gg/img/items/5778/icon.png?9","https://fortnite.gg/cosmetics?id=5778"]], sidekicks:[] },
+  { name:"Alien", wiki:"Alien_(franchise)", tag:"Cinema", img:"https://upload.wikimedia.org/wikipedia/commons/d/d8/Alien_%28franchise%29_logo.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["ELLEN RIPLEY","https://fortnite.gg/img/items/4419/icon.png?7","https://fortnite.gg/cosmetics?id=4419"],["XENOMORPH","https://fortnite.gg/img/items/4418/icon.png?7","https://fortnite.gg/cosmetics?id=4418"],["XENOMORPH (ALIEN: EARTH)","https://fortnite.gg/img/items/20499/icon.png?2","https://fortnite.gg/cosmetics?id=20499"]], sidekicks:[] },
+  { name:"Cowboy Bebop", wiki:"Cowboy Bebop", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/6/6a/Cowboy_beboplogo.png/revision/latest/scale-to-width-down/1000?cb=20241207070136",
+    skins:[["FAYE VALENTINE","https://fortnite.gg/img/items/17077/icon.png?2","https://fortnite.gg/cosmetics?id=17077"],["SPIKE SPIEGEL","https://fortnite.gg/img/items/17083/icon.png?2","https://fortnite.gg/cosmetics?id=17083"]], sidekicks:[] },
+  { name:"American Dad!", wiki:"American Dad!", tag:"Cinema",
+    skins:[["FRANCINE SMITH","https://fortnite.gg/img/items/23644/icon.png?2","https://fortnite.gg/cosmetics?id=23644"],["STAN SMITH","https://fortnite.gg/img/items/23645/icon.png?2","https://fortnite.gg/cosmetics?id=23645"]], sidekicks:[] },
+  { name:"Frankenstein", wiki:"", tag:"Cinema", img:"https://canvas-lb.tubitv.com/opts/a57vi6lGFAlPaA==/91bc22d8-9257-464f-a5e9-feaf5ef63492/CMIEELQBOgUxLjEuOUAB",
+    skins:[["FRANKENSTEIN'S BRIDE","https://fortnite.gg/img/items/5785/icon.png?8","https://fortnite.gg/cosmetics?id=5785"],["FRANKENSTEIN'S MONSTER","https://fortnite.gg/img/items/5594/icon.png?8","https://fortnite.gg/cosmetics?id=5594"]], sidekicks:[] },
+  { name:"A Nightmare on Elm Street", wiki:"A Nightmare on Elm Street (franchise)", tag:"Cinema",
+    skins:[["FREDDY KRUEGER","https://fortnite.gg/img/items/24744/icon.png?2","https://fortnite.gg/cosmetics?id=24744"]], sidekicks:[] },
+  { name:"Squid Game", wiki:"Squid Game", tag:"Cinema",
+    skins:[["FRONT MAN","https://fortnite.gg/img/items/19524/icon.png?2","https://fortnite.gg/cosmetics?id=19524"],["GAMES GUARD","https://fortnite.gg/img/items/18855/icon.png?3","https://fortnite.gg/cosmetics?id=18855"],["GAMES MANAGER","https://fortnite.gg/img/items/18861/icon.png?3","https://fortnite.gg/cosmetics?id=18861"]], sidekicks:[] },
+  { name:"The Incredibles", wiki:"The Incredibles (franchise)", tag:"Cinema",
+    skins:[["FROZONE","https://fortnite.gg/img/items/14962/icon.png?6","https://fortnite.gg/cosmetics?id=14962"],["MR. INCREDIBLE","https://fortnite.gg/img/items/14952/icon.png?6","https://fortnite.gg/cosmetics?id=14952"],["MRS. INCREDIBLE","https://fortnite.gg/img/items/14955/icon.png?5","https://fortnite.gg/cosmetics?id=14955"]], sidekicks:[] },
+  { name:"Naruto", wiki:"Naruto (TV series)", tag:"Cinema",
+    skins:[["GAARA","https://fortnite.gg/img/items/8022/icon.png?7","https://fortnite.gg/cosmetics?id=8022"],["HINATA HYUGA","https://fortnite.gg/img/items/8021/icon.png?7","https://fortnite.gg/cosmetics?id=8021"],["ITACHI UCHIHA","https://fortnite.gg/img/items/8024/icon.png?7","https://fortnite.gg/cosmetics?id=8024"],["KAKASHI HATAKE","https://fortnite.gg/img/items/5857/icon.png?8","https://fortnite.gg/cosmetics?id=5857"],["NARUTO UZUMAKI","https://fortnite.gg/img/items/5858/icon.png?8","https://fortnite.gg/cosmetics?id=5858"],["OROCHIMARU","https://fortnite.gg/img/items/8023/icon.png?7","https://fortnite.gg/cosmetics?id=8023"],["SAKURA HARUNO","https://fortnite.gg/img/items/5859/icon.png?8","https://fortnite.gg/cosmetics?id=5859"],["SASUKE UCHIHA","https://fortnite.gg/img/items/5856/icon.png?8","https://fortnite.gg/cosmetics?id=5856"]], sidekicks:[] },
+  { name:"One-Punch Man", wiki:"One-Punch Man (TV series)", tag:"Cinema", img:"https://upload.wikimedia.org/wikipedia/en/5/5d/One-Punch_Man_anime_logo.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["GENOS","https://fortnite.gg/img/items/19640/icon.png?2","https://fortnite.gg/cosmetics?id=19640"],["SAITAMA","https://fortnite.gg/img/items/19641/icon.png?2","https://fortnite.gg/cosmetics?id=19641"],["TERRIBLE TORNADO","https://fortnite.gg/img/items/19642/icon.png?2","https://fortnite.gg/cosmetics?id=19642"]], sidekicks:[] },
+  { name:"Scream", wiki:"Scream (franchise)", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/Scream_%28franchise%29_logo.svg/1920px-Scream_%28franchise%29_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["GHOST FACE","https://fortnite.gg/img/items/20399/icon.png?2","https://fortnite.gg/cosmetics?id=20399"]], sidekicks:[] },
+  { name:"Monsterverse", wiki:"Monsterverse", tag:"Cinema",
+    skins:[["GODZILLA EVOLVED","https://fortnite.gg/img/items/15565/icon.png?8","https://fortnite.gg/cosmetics?id=15565"],["KONG","https://fortnite.gg/img/items/16587/icon.png?4","https://fortnite.gg/cosmetics?id=16587"],["MECHAGODZILLA","https://fortnite.gg/img/items/16588/icon.png?4","https://fortnite.gg/cosmetics?id=16588"]], sidekicks:[] },
+  { name:"Kill Bill", wiki:"", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/9/9b/Kill_Bill_Volume_1.svg/revision/latest?cb=20200805163334",
+    skins:[["GOGO YUBARI","https://fortnite.gg/img/items/20920/icon.png?2","https://fortnite.gg/cosmetics?id=20920"],["THE BRIDE","https://fortnite.gg/img/items/20928/icon.png?3","https://fortnite.gg/cosmetics?id=20928"],["YUKI YUBARI","https://fortnite.gg/img/items/20929/icon.png?3","https://fortnite.gg/cosmetics?id=20929"]], sidekicks:[] },
+  { name:"Hercules", wiki:"", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/7/7d/Disney%27s_Hercules.svg/revision/latest/scale-to-width-down/1000?cb=20261019073542",
+    skins:[["HADES (LORD OF THE DEAD)","https://fortnite.gg/img/items/22443/icon.png?2","https://fortnite.gg/cosmetics?id=22443"],["HERCULES","https://fortnite.gg/img/items/22445/icon.png?2","https://fortnite.gg/cosmetics?id=22445"],["MEGARA","https://fortnite.gg/img/items/22444/icon.png?3","https://fortnite.gg/cosmetics?id=22444"]], sidekicks:[] },
+  { name:"King of the Hill", wiki:"King of the Hill", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/en/thumb/5/51/King_of_the_Hill_%28logo%29.svg/1920px-King_of_the_Hill_%28logo%29.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["HANK HILL","https://fortnite.gg/img/items/18605/icon.png?2","https://fortnite.gg/cosmetics?id=18605"],["PEGGY HILL","https://fortnite.gg/img/items/22887/icon.png?2","https://fortnite.gg/cosmetics?id=22887"]], sidekicks:[] },
+  { name:"Masters of the Universe", wiki:"Masters of the Universe", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/a/ab/Masters_of_the_Universe_logo.svg/revision/latest?cb=20260422215009",
+    skins:[["HE-MAN","https://fortnite.gg/img/items/23311/icon.png?2","https://fortnite.gg/cosmetics?id=23311"],["SHE-RA","https://fortnite.gg/img/items/23312/icon.png?2","https://fortnite.gg/cosmetics?id=23312"],["SKELETOR","https://fortnite.gg/img/items/23176/icon.png?2","https://fortnite.gg/cosmetics?id=23176"]], sidekicks:[] },
+  { name:"Big Hero 6", wiki:"", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/1/1a/Big_Hero_6_logo.svg/revision/latest?cb=20161219083708",
+    skins:[["HERO BAYMAX","https://fortnite.gg/img/items/15572/icon.png?5","https://fortnite.gg/cosmetics?id=15572"]], sidekicks:[] },
+  { name:"Bleach: Thousand-Year Blood War", wiki:"Bleach: Thousand-Year Blood War", tag:"Cinema",
+    skins:[["ICHIGO KUROSAKI","https://fortnite.gg/img/items/21523/icon.png?2","https://fortnite.gg/cosmetics?id=21523"],["KISUKE URAHARA","https://fortnite.gg/img/items/23941/icon.png?2","https://fortnite.gg/cosmetics?id=23941"],["ORIHIME INOUE","https://fortnite.gg/img/items/21525/icon.png?2","https://fortnite.gg/cosmetics?id=21525"],["RUKIA KUCHIKI","https://fortnite.gg/img/items/21524/icon.png?2","https://fortnite.gg/cosmetics?id=21524"],["URYU ISHIDA","https://fortnite.gg/img/items/21510/icon.png?2","https://fortnite.gg/cosmetics?id=21510"],["YORUICHI SHIHOIN","https://fortnite.gg/img/items/23938/icon.png?2","https://fortnite.gg/cosmetics?id=23938"]], sidekicks:[] },
+  { name:"Indiana Jones", wiki:"Indiana Jones", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/Indiana_Jones_logo.svg/1920px-Indiana_Jones_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["INDIANA JONES","https://fortnite.gg/img/items/7874/icon.png?6","https://fortnite.gg/cosmetics?id=7874"]], sidekicks:[] },
+  { name:"The Nightmare Before Christmas", wiki:"", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/3/3a/Nightmare_before_christmas_print_logo.png/revision/latest?cb=20260831222405",
+    skins:[["JACK SKELLINGTON","https://fortnite.gg/img/items/10566/icon.png?6","https://fortnite.gg/cosmetics?id=10566"],["PUMPKIN KING","https://fortnite.gg/img/items/15077/icon.png?6","https://fortnite.gg/cosmetics?id=15077"],["SALLY","https://fortnite.gg/img/items/15057/icon.png?6","https://fortnite.gg/cosmetics?id=15057"]], sidekicks:[] },
+  { name:"Avatar", wiki:"Avatar (franchise)", tag:"Cinema", img:"https://upload.wikimedia.org/wikipedia/en/f/f3/Avatar-Logo-2018.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["JAKE SULLY","https://fortnite.gg/img/items/16866/icon.png?2","https://fortnite.gg/cosmetics?id=16866"],["NEYTIRI","https://fortnite.gg/img/items/16867/icon.png?2","https://fortnite.gg/cosmetics?id=16867"]], sidekicks:[] },
+  { name:"Friday the 13th", wiki:"Friday the 13th (franchise)", tag:"Cinema",
+    skins:[["JASON","https://fortnite.gg/img/items/20266/icon.png?2","https://fortnite.gg/cosmetics?id=20266"]], sidekicks:[] },
+  { name:"The Amazing Digital Circus", wiki:"The Amazing Digital Circus", tag:"Cinema",
+    skins:[["JAX","https://fortnite.gg/img/items/23357/icon.png?2","https://fortnite.gg/cosmetics?id=23357"],["POMNI","https://fortnite.gg/img/items/23356/icon.png?2","https://fortnite.gg/cosmetics?id=23356"]], sidekicks:[] },
+  { name:"KPop Demon Hunters", wiki:"KPop Demon Hunters", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/5/5f/KPOP_Demon_Hunters.svg/revision/latest?cb=20250727010123",
+    skins:[["JINU","https://fortnite.gg/img/items/21866/icon.png?2","https://fortnite.gg/cosmetics?id=21866"],["MIRA (HUNTR/X)","https://fortnite.gg/img/items/20134/icon.png?4","https://fortnite.gg/cosmetics?id=20134"],["RUMI (HUNTR/X)","https://fortnite.gg/img/items/20132/icon.png?2","https://fortnite.gg/cosmetics?id=20132"],["ZOEY (HUNTR/X)","https://fortnite.gg/img/items/20127/icon.png?2","https://fortnite.gg/cosmetics?id=20127"]], sidekicks:[] },
+  { name:"Rambo", wiki:"Rambo (franchise)", tag:"Cinema", img:"https://upload.wikimedia.org/wikipedia/en/5/54/Rambo_franchise_logo.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["JOHN RAMBO","https://fortnite.gg/img/items/23428/icon.png?2","https://fortnite.gg/cosmetics?id=23428"]], sidekicks:[] },
+  { name:"Pulp Fiction", wiki:"", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/4/4c/Pulp_Fiction.svg/revision/latest?cb=20200805060611",
+    skins:[["JULES WINNFIELD","https://fortnite.gg/img/items/21611/icon.png?2","https://fortnite.gg/cosmetics?id=21611"],["VINCENT VEGA","https://fortnite.gg/img/items/21612/icon.png?2","https://fortnite.gg/cosmetics?id=21612"]], sidekicks:[] },
+  { name:"Kaiju No. 8", wiki:"", tag:"Cinema", img:"https://upload.wikimedia.org/wikipedia/commons/f/f7/%E6%80%AA%E7%8D%A38%E5%8F%B7_logo_%281%29.svg?utm_source=it.wikipedia.org&utm_campaign=index&utm_content=original",
+    skins:[["KAFKA HIBINO","https://fortnite.gg/img/items/16622/icon.png?6","https://fortnite.gg/cosmetics?id=16622"],["KIKORU SHINOMIYA","https://fortnite.gg/img/items/16621/icon.png?4","https://fortnite.gg/cosmetics?id=16621"],["RENO ICHIKAWA","https://fortnite.gg/img/items/16623/icon.png?4","https://fortnite.gg/cosmetics?id=16623"]], sidekicks:[] },
+  { name:"The Purge", wiki:"The Purge", tag:"Cinema", img:"https://upload.wikimedia.org/wikipedia/commons/e/e7/The_Purge-logo.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["LADY LIBERTY","https://fortnite.gg/img/items/24905/icon.png?2","https://fortnite.gg/cosmetics?id=24905"]], sidekicks:[] },
+  { name:"The Texas Chainsaw Massacre (franchise)", wiki:"The Texas Chainsaw Massacre (franchise)", tag:"Cinema",
+    skins:[["LEATHERFACE","https://fortnite.gg/img/items/15231/icon.png?6","https://fortnite.gg/cosmetics?id=15231"]], sidekicks:[] },
+  { name:"Cyberpunk: Edgerunners", wiki:"Cyberpunk: Edgerunners", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/d/d9/Cyberpunk_Edgerunners.png/revision/latest/scale-to-width-down/1000?cb=20221005092825",
+    skins:[["LUCYNA KUSHINADA","https://fortnite.gg/img/items/24507/icon.png?4","https://fortnite.gg/cosmetics?id=24507"]], sidekicks:[] },
+  { name:"Jujutsu Kaisen", wiki:"Jujutsu Kaisen (TV series)", tag:"Cinema",
+    skins:[["MAHITO","https://fortnite.gg/img/items/16822/icon.png?2","https://fortnite.gg/cosmetics?id=16822"],["MEGUMI FUSHIGURO","https://fortnite.gg/img/items/10014/icon.png?6","https://fortnite.gg/cosmetics?id=10014"],["NOBARA KUGISAKI","https://fortnite.gg/img/items/10013/icon.png?6","https://fortnite.gg/cosmetics?id=10013"],["RYOMEN SUKUNA","https://fortnite.gg/img/items/16814/icon.png?2","https://fortnite.gg/cosmetics?id=16814"],["SATORU GOJO","https://fortnite.gg/img/items/10010/icon.png?8","https://fortnite.gg/cosmetics?id=10010"],["TOJI FUSHIGURO","https://fortnite.gg/img/items/16816/icon.png?2","https://fortnite.gg/cosmetics?id=16816"],["YUJI ITADORI","https://fortnite.gg/img/items/10007/icon.png?5","https://fortnite.gg/cosmetics?id=10007"]], sidekicks:[] },
+  { name:"Sleeping Beauty", wiki:"Sleeping Beauty (franchise)", tag:"Cinema",
+    skins:[["MALEFICENT","https://fortnite.gg/img/items/15209/icon.png?6","https://fortnite.gg/cosmetics?id=15209"]], sidekicks:[] },
+  { name:"Kung Fu Panda", wiki:"Kung Fu Panda", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Kung_Fu_Panda_logo.svg/1920px-Kung_Fu_Panda_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["MASTER TIGRESS","https://fortnite.gg/img/items/25591/icon.png?2","https://fortnite.gg/cosmetics?id=25591"],["PO","https://fortnite.gg/img/items/25592/icon.png?2","https://fortnite.gg/cosmetics?id=25592"],["TAI LUNG","https://fortnite.gg/img/items/25593/icon.png?2","https://fortnite.gg/cosmetics?id=25593"]], sidekicks:[["MASTER SHIFU","https://fortnite.gg/img/items/25604/icon.png?1","https://fortnite.gg/cosmetics?id=25604"]] },
+  { name:"Rick and Morty", wiki:"Rick and Morty", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b1/Rick_and_Morty.svg/1920px-Rick_and_Morty.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["MECHA MORTY","https://fortnite.gg/img/items/5368/icon.png?9","https://fortnite.gg/cosmetics?id=5368"],["MR. MEESEEKS","https://fortnite.gg/img/items/8540/icon.png?7","https://fortnite.gg/cosmetics?id=8540"],["PICKLE RICK","https://fortnite.gg/img/items/22088/icon.png?2","https://fortnite.gg/cosmetics?id=22088"],["QUEEN SUMMER","https://fortnite.gg/img/items/8541/icon.png?8","https://fortnite.gg/cosmetics?id=8541"],["RICK PRIME","https://fortnite.gg/img/items/22089/icon.png?2","https://fortnite.gg/cosmetics?id=22089"],["RICK SANCHEZ","https://fortnite.gg/img/items/4965/icon.png?5","https://fortnite.gg/cosmetics?id=4965"],["SPACE BETH","https://fortnite.gg/img/items/23172/icon.png?3","https://fortnite.gg/cosmetics?id=23172"]], sidekicks:[["MR. PB","https://fortnite.gg/img/items/22092/icon.png?1","https://fortnite.gg/cosmetics?id=22092"],["SNOWBALL","https://fortnite.gg/img/items/23181/icon.png?2","https://fortnite.gg/cosmetics?id=23181"],["SQUANCHY","https://fortnite.gg/img/items/22091/icon.png?1","https://fortnite.gg/cosmetics?id=22091"]] },
+  { name:"Halloween", wiki:"Halloween (franchise)", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/3/34/Halloween_logo.svg/1920px-Halloween_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["MICHAEL MYERS","https://fortnite.gg/img/items/10567/icon.png?6","https://fortnite.gg/cosmetics?id=10567"]], sidekicks:[] },
+  { name:"Bad Boys", wiki:"Bad Boys (franchise)", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fc/Bad_boys.svg/1920px-Bad_boys.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["MIKE LOWREY","https://fortnite.gg/img/items/5367/icon.png?24","https://fortnite.gg/cosmetics?id=5367"]], sidekicks:[] },
+  { name:"Regular Show", wiki:"Regular Show", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e2/Regular_Show_Logo.svg/1920px-Regular_Show_Logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["MORDECAI","https://fortnite.gg/img/items/21830/icon.png?2","https://fortnite.gg/cosmetics?id=21830"],["SKIPS","https://fortnite.gg/img/items/21829/icon.png?2","https://fortnite.gg/cosmetics?id=21829"]], sidekicks:[["RIGBY","https://fortnite.gg/img/items/21831/icon.png?1","https://fortnite.gg/cosmetics?id=21831"]] },
+  { name:"Obsession", wiki:"Obsession", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/5/5c/Obsession_%28film%29_logo.png/revision/latest?cb=20261126202042",
+    skins:[["NIKKI","https://fortnite.gg/img/items/24916/icon.png?2","https://fortnite.gg/cosmetics?id=24916"]], sidekicks:[] },
+  { name:"SpongeBob SquarePants", wiki:"SpongeBob SquarePants", tag:"Cinema",
+    skins:[], sidekicks:[["PATRICK STAR","https://fortnite.gg/img/items/23800/icon.png?1","https://fortnite.gg/cosmetics?id=23800"],["SPONGEBOB SQUAREPANTS","https://fortnite.gg/img/items/21540/icon.png?1","https://fortnite.gg/cosmetics?id=21540"]] },
+  { name:"Skibidi Toilet", wiki:"Skibidi Toilet", tag:"Cinema",
+    skins:[["PLUNGERMAN","https://fortnite.gg/img/items/16029/icon.png?4","https://fortnite.gg/cosmetics?id=16029"]], sidekicks:[] },
+  { name:"Scott Pilgrim", wiki:"Scott Pilgrim", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/d/d1/ScottPilgrimLogoAlt.png/revision/latest/scale-to-width-down/1000?cb=20200415231837",
+    skins:[["RAMONA FLOWERS","https://fortnite.gg/img/items/25312/icon.png?2","https://fortnite.gg/cosmetics?id=25312"],["SCOTT PILGRIM","https://fortnite.gg/img/items/25311/icon.png?2","https://fortnite.gg/cosmetics?id=25311"]], sidekicks:[] },
+  { name:"RoboCop", wiki:"RoboCop (franchise)", tag:"Cinema", img:"https://upload.wikimedia.org/wikipedia/en/0/09/RoboCop_%28franchise%29_logo.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["ROBOCOP","https://fortnite.gg/img/items/6787/icon.png?7","https://fortnite.gg/cosmetics?id=6787"]], sidekicks:[] },
+  { name:"Samurai Jack", wiki:"Samurai Jack", tag:"Cinema", img:"https://upload.wikimedia.org/wikipedia/commons/f/f6/Samurai_Jack_logo.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["SAMURAI JACK","https://fortnite.gg/img/items/23655/icon.png?2","https://fortnite.gg/cosmetics?id=23655"]], sidekicks:[] },
+  { name:"Terminator", wiki:"Terminator (franchise)", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3d/Terminator_%28franchise_logo%29.svg/1920px-Terminator_%28franchise_logo%29.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    skins:[["SARAH CONNOR","https://fortnite.gg/img/items/4322/icon.png?8","https://fortnite.gg/cosmetics?id=4322"],["T-800","https://fortnite.gg/img/items/4323/icon.png?7","https://fortnite.gg/cosmetics?id=4323"],["TERMINATOR","https://fortnite.gg/img/items/9989/icon.png?8","https://fortnite.gg/cosmetics?id=9989"]], sidekicks:[] },
+  { name:"G.I. Joe", wiki:"G.I. Joe", tag:"Cinema", img:"https://thumb.wikimedia.org/wikipedia/commons/thumb/7/78/Gi_joe_franchise_logo.png/500px-Gi_joe_franchise_logo.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
+    skins:[["SNAKE EYES","https://fortnite.gg/img/items/4331/icon.png?7","https://fortnite.gg/cosmetics?id=4331"]], sidekicks:[] },
+  { name:"Black Phone", wiki:"Black Phone (film series)", tag:"Cinema",
+    skins:[["THE GRABBER","https://fortnite.gg/img/items/20400/icon.png?2","https://fortnite.gg/cosmetics?id=20400"]], sidekicks:[] },
+  { name:"The Mummy", wiki:"", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/2/25/The-mummy-1932-movie-logo.png/revision/latest?cb=20170319214519",
+    skins:[["THE MUMMY","https://fortnite.gg/img/items/5680/icon.png?8","https://fortnite.gg/cosmetics?id=5680"]], sidekicks:[] },
+  { name:"Hoppers", wiki:"Hoppers", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/e/e3/Hoppers_%282026%29.png/revision/latest/scale-to-width-down/1000?cb=20250717025537",
+    skins:[["TOM LIZARD","https://fortnite.gg/img/items/22108/icon.png?2","https://fortnite.gg/cosmetics?id=22108"]], sidekicks:[] },
+  { name:"Phantom Blade Zero", wiki:"", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/1/1c/Phantom_Blade_Zero.png/revision/latest/scale-to-width-down/1000?cb=20230525130345",
+    skins:[["SOUL","https://fortnite.gg/img/items/23972/icon.png?2","https://fortnite.gg/cosmetics?id=23972"]], sidekicks:[] },
+  { name:"Ember and Blade", wiki:"", tag:"Gaming Legends", img:"https://cdn1.epicgames.com/spt-assets/6855228e19444f979d42bb14fb00ec01/ember-and-blade-logo-czld0.png",
+    skins:[["THE SHADOW OF ARIELLA","https://fortnite.gg/img/items/25350/icon.png?2","https://fortnite.gg/cosmetics?id=25350"]], sidekicks:[] },
+  { name:"The Addams Family", wiki:"", tag:"Cinema", img:"https://static.wikia.nocookie.net/logopedia/images/8/86/The-addams-family-movie-logo.png/revision/latest?cb=20160604142847",
+    skins:[["WEDNESDAY ADDAMS","https://fortnite.gg/img/items/20274/icon.png?2","https://fortnite.gg/cosmetics?id=20274"]], sidekicks:[] },
+  { name:"AIBO", wiki:"", tag:"Others", img:"https://static.wikia.nocookie.net/logopedia/images/e/ea/AIBO2018.png/revision/latest?cb=20210110180505",
+    skins:[], sidekicks:[["AIBO","https://fortnite.gg/img/items/25139/icon.png?1","https://fortnite.gg/cosmetics?id=25139"]] },
+  { name:"Italian brainrot", wiki:"Italian brainrot", tag:"Others",
+    skins:[["BALLERINA CAPPUCCINA","https://fortnite.gg/img/items/22475/icon.png?2","https://fortnite.gg/cosmetics?id=22475"],["TUNG TUNG TUNG SAHUR","https://fortnite.gg/img/items/22470/icon.png?2","https://fortnite.gg/cosmetics?id=22470"]], sidekicks:[] },
+  { name:"The Elf on the Shelf", wiki:"", tag:"Others", img:"https://media.elfontheshelf.com/wp-content/uploads/sites/17/2025/08/Elf-on-the-Shelf-Logo-R-TM_SINGLE.webp",
+    skins:[], sidekicks:[["ELF ON THE SHELF","https://fortnite.gg/img/items/25537/icon.png?1","https://fortnite.gg/cosmetics?id=25537"]] },
+  { name:"Gildedguy", wiki:"", tag:"Others", img:"https://gildedguy.com/wp-content/uploads/2024/06/gildedguyTEXT.png",
+    skins:[["GILDEDGUY","https://fortnite.gg/img/items/5166/icon.png?7","https://fortnite.gg/cosmetics?id=5166"]], sidekicks:[] },
+  { name:"Superplastic", wiki:"", tag:"Others", img:"https://superplastic.co/cdn/shop/files/SUPERPLASTIC_Logo_Horizontal.svg?v=1794455412",
+    skins:[["GUGGIMON","https://fortnite.gg/img/items/4968/icon.png?7","https://fortnite.gg/cosmetics?id=4968"],["JANKY","https://fortnite.gg/img/items/5365/icon.png?11","https://fortnite.gg/cosmetics?id=5365"]], sidekicks:[] },
+  { name:"Universal's Halloween Horror Nights", wiki:"Universal's Halloween Horror Nights", tag:"Others",
+    skins:[["HAMIKUMA","https://fortnite.gg/img/items/24947/icon.png?3","https://fortnite.gg/cosmetics?id=24947"],["JACK THE CLOWN","https://fortnite.gg/img/items/24780/icon.png?2","https://fortnite.gg/cosmetics?id=24780"]], sidekicks:[] },
+  { name:"Kaws", wiki:"", tag:"Others", img:"https://kawsone.com/cdn/shop/files/KAWS-logo.svg?v=1783446025&width=500",
+    skins:[["KAWS SKELETON","https://fortnite.gg/img/items/5656/icon.png?7","https://fortnite.gg/cosmetics?id=5656"]], sidekicks:[] },
+  { name:"Mistborn", wiki:"Mistborn", tag:"Others", img:"https://upload.wikimedia.org/wikipedia/en/4/40/Mistborn_Logo.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    skins:[["KELSIER","https://fortnite.gg/img/items/7606/icon.png?6","https://fortnite.gg/cosmetics?id=7606"]], sidekicks:[] },
+  { name:"Slender Man", wiki:"", tag:"Others", img:"https://images.moviesanywhere.com/8084042f0e7679086aabb4bb434c9b04/cfddb47c-8ced-4fc6-8bca-cf62f4e6d08f.png?r=2x1&w=300",
+    skins:[["THE SLENDER MAN","https://fortnite.gg/img/items/24911/icon.png?2","https://fortnite.gg/cosmetics?id=24911"]], sidekicks:[] },
+  { name:"Palworld", wiki:"", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/8/8c/Palworld.png/revision/latest/scale-to-width-down/1000?cb=20240123013815",
+    skins:[["DEPRESSO","https://fortnite.gg/img/items/25726/icon.png?2","https://fortnite.gg/cosmetics?id=25726"]], sidekicks:[] },
+  { name:"Stray", wiki:"", tag:"Gaming Legends", img:"https://static.wikia.nocookie.net/logopedia/images/b/b7/Stray_logo.png/revision/latest/scale-to-width-down/1000?cb=20220602235248",
+    skins:[], sidekicks:[["THE CAT","https://fortnite.gg/img/items/25787/icon.png?1","https://fortnite.gg/cosmetics?id=25787"]] },
+  { name:"Unreal Engine 5", wiki:"Unreal Engine 5", tag:"Gaming Legends",
+    skins:[["WINDWALKER ECHO","https://fortnite.gg/img/items/5393/icon.png?11","https://fortnite.gg/cosmetics?id=5393"]], sidekicks:[] }
+];
+
+/* ======================= code below: no need to edit ======================= */
+const CENTER = { name:"Zero Point", img:"https://fortnite.gg/img/lore/zero-point.png" };
+const $ = id => document.getElementById(id);
+const wikiImg = {};           // wiki title -> image url
+let activeTags = new Set();
+
+// Data = the editor's saved list (same folder, same browser) if there is one, otherwise BUILTIN above
+const KEY = "fnMultiverse";
+try { localStorage.setItem(KEY + "Defaults", JSON.stringify({ tags:Object.keys(TAGS), franchises:BUILTIN })); } catch (e) {}
+const bySkin = (a, b) => a[0].localeCompare(b[0], undefined, { sensitivity:"base", numeric:true });
+function load() {
+  let list = BUILTIN;
+  try { const sv = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(sv)) list = sv; } catch (e) {}
+  list = JSON.parse(JSON.stringify(list));
+  list.forEach(f => {   // every franchise has exactly one valid tag
+    if (!TAGS[f.tag]) { console.warn(`"${f.name}": unknown tag "${f.tag}", using Others`); f.tag = "Others"; }
+    f.skins = (f.skins || []).sort(bySkin); f.sidekicks = (f.sidekicks || []).sort(bySkin);   // always alphabetical
+  });
+  return list;
+}
+let FRANCHISES = load();
+window.addEventListener("storage", e => {   // live update when the editor saves
+  if (e.key === KEY || e.key === null) { FRANCHISES = load(); $("drawer").classList.remove("open"); build(); applyFilter(); }
+});
+
+async function getImage(f) {
+  if (f.img) return f.img;
+  if (wikiImg[f.wiki]) return wikiImg[f.wiki];
+  try {
+    const r = await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(f.wiki));
+    const j = await r.json();
+    return (wikiImg[f.wiki] = (j.thumbnail && j.thumbnail.source) || (j.originalimage && j.originalimage.source) || "");
+  } catch (e) { return ""; }
+}
+
+function fillImage(el, f) {
+  getImage(f).then(src => {
+    if (!src) { el.innerHTML = `<span>${f.name}</span>`; return; }
+    const img = new Image(); img.alt = f.name; img.title = f.name; img.src = src;
+    img.onerror = () => el.innerHTML = `<span>${f.name}</span>`;
+    el.innerHTML = ""; el.appendChild(img);
+  });
+}
+
+// ---- Physics: franchises orbit the center, drift closer/further and bump into each other ----
+const bodies = []; let held = null, zoom = 1, mapSize = 0, mapC = 0, last = 0, clock = 0, view = "map";
+const SPRING = 0.06, DAMP = 0.8;   // how hard a bumped logo pulls back to its orbit / how bouncy it is
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+function orbit(b, dt) {
+  const o = b.o; o.ang += o.w * dt;
+  const r = o.r0 + o.amp * Math.sin(o.ph + o.pw * clock);
+  b.hx = mapC + r * Math.cos(o.ang); b.hy = mapC + r * Math.sin(o.ang);
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(3, (now - (last || now)) / 16.67); last = now;
+  if (view !== "map" || !bodies.length) return;
+  clock += dt;
+  for (const b of bodies) {
+    if (b.o) orbit(b, dt);
+    if (b === held) { b.vx = b.vy = 0; continue; }
+    if (b.free) { b.vx *= DAMP; b.vy *= DAMP; }   // moved by you: stays where you dropped it (can still be bumped)
+    else { b.vx = (b.vx + (b.hx - b.x) * SPRING) * DAMP; b.vy = (b.vy + (b.hy - b.y) * SPRING) * DAMP; }
+    b.x += b.vx * dt; b.y += b.vy * dt;
+  }
+  for (let pass = 0; pass < 2; pass++)
+    for (let i = 0; i < bodies.length; i++) {
+      const a = bodies[i];
+      for (let j = i + 1; j < bodies.length; j++) {
+        const b = bodies[j], min = a.r + b.r;
+        let dx = b.x - a.x; if (dx > min || dx < -min) continue;
+        let dy = b.y - a.y; if (dy > min || dy < -min) continue;
+        const d = Math.hypot(dx, dy) || 0.01; if (d >= min) continue;
+        const k = (min - d) / d; dx *= k; dy *= k;
+        const ma = a === held ? 1e9 : a.m, mb = b === held ? 1e9 : b.m, wa = mb / (ma + mb), wb = 1 - wa;   // heavier = harder to push
+        a.x -= dx * wa; a.y -= dy * wa; b.x += dx * wb; b.y += dy * wb;
+        a.vx -= dx * wa * 0.3; a.vy -= dy * wa * 0.3; b.vx += dx * wb * 0.3; b.vy += dy * wb * 0.3;
+      }
+    }
+  const cb = bodies[0];
+  for (const b of bodies) {
+    b.el.style.transform = `translate(${b.x}px,${b.y}px) translate(-50%,-50%)`;
+    if (b.line) { b.line.setAttribute("x1", cb.x); b.line.setAttribute("y1", cb.y); b.line.setAttribute("x2", b.x); b.line.setAttribute("y2", b.y); }
+  }
+  $("reality").style.transform = `translate(${cb.x}px,${cb.y + 100}px) translate(-50%,0)`;
+}
+requestAnimationFrame(frame);
+
+function grab(b, tap) {
+  const el = b.el;
+  el.addEventListener("pointerdown", e => {
+    e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId);
+    const sx = e.clientX, sy = e.clientY, ox = b.x, oy = b.y;
+    let moved = false;
+    const mv = ev => {
+      const rx = ev.clientX - sx, ry = ev.clientY - sy;
+      if (Math.abs(rx) + Math.abs(ry) > 5) moved = true;
+      if (moved) { held = b; b.x = Math.min(mapSize, Math.max(0, ox + rx / zoom)); b.y = Math.min(mapSize, Math.max(0, oy + ry / zoom)); }
+    };
+    const up = () => {
+      el.removeEventListener("pointermove", mv); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
+      if (held === b) { held = null; if (b.o) { b.o = null; b.free = true; } b.vx = b.vy = 0; }   // franchises stay put; the center snaps back
+      if (!moved && tap) tap();
+    };
+    el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  });
+}
+
+// ---- Build the map: random order + random orbits every time ----
+function build() {
+  const map = $("map"), svg = $("lines");
+  const prev = {}; bodies.forEach(b => prev[b.key] = b);   // keep positions when the editor changes something
+  map.querySelectorAll(".node,#reality").forEach(n => n.remove());
+  svg.innerHTML = ""; bodies.length = 0; held = null;
+
+  const order = FRANCHISES.slice();
+  for (let n = order.length - 1; n > 0; n--) { const m = Math.floor(Math.random() * (n + 1)); [order[n], order[m]] = [order[m], order[n]]; }
+  const rings = []; let i = 0, ring = 0;
+  while (i < order.length) {
+    const r = 240 + ring * 150, cap = Math.max(6, Math.floor(2 * Math.PI * r / 135));
+    rings.push({ r, items: order.slice(i, i + cap) }); i += cap; ring++;
+  }
+  const maxR = rings.length ? rings[rings.length - 1].r : 200;
+  let size = Math.max(800, 2 * (maxR + 170));
+  const first = !mapSize; if (size < mapSize) size = mapSize;
+  const grown = size > mapSize; mapSize = size; mapC = size / 2;
+  map.style.width = map.style.height = size + "px";
+  svg.setAttribute("width", size); svg.setAttribute("height", size);
+
+  const center = document.createElement("div");
+  center.className = "node"; center.id = "center";
+  map.appendChild(center); fillImage(center, CENTER);
+  const lab = document.createElement("div");
+  lab.id = "reality"; lab.textContent = "REALITY 0"; map.appendChild(lab);
+  const p0 = prev.__center;
+  const cb = { key:"__center", el:center, x:p0 ? p0.x : mapC, y:p0 ? p0.y : mapC, hx:mapC, hy:mapC, vx:0, vy:0, r:75, m:6 };
+  bodies.push(cb); grab(cb);
+
+  rings.forEach(rg => rg.items.forEach((f, k) => {
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    line.setAttribute("stroke", TAGS[f.tag]); line.setAttribute("stroke-opacity", ".3"); line.setAttribute("stroke-width", "2");
+    svg.appendChild(line);
+    const n = document.createElement("div");
+    n.className = "node"; n.title = f.name; f._el = n; f._line = line;
+    n.style.cssText = `width:96px;height:96px;--c:${TAGS[f.tag]}`;
+    map.appendChild(n); fillImage(n, f);
+    const p = prev[f.name];
+    let o = p ? p.o : null;   // null = you moved it, so it no longer orbits
+    if (!p) {
+      const r0 = rg.r + rnd(-25, 25), v = rnd(0.25, 0.8) * (Math.random() < 0.5 ? -1 : 1);   // random speed + direction
+      o = { r0, amp:rnd(20, 70), ang:(k / rg.items.length) * 2 * Math.PI + rnd(-0.1, 0.1), w:v / r0, ph:rnd(0, 6.28), pw:rnd(0.002, 0.006) };
+    }
+    const b = { key:f.name, el:n, line, o, x:0, y:0, hx:0, hy:0, vx:p ? p.vx : 0, vy:p ? p.vy : 0, r:44, m:1, free:!!(p && p.free) };
+    if (b.o) orbit(b, 0); b.x = p ? p.x : b.hx; b.y = p ? p.y : b.hy;
+    bodies.push(b); grab(b, () => openFranchise(f));
+  }));
+  if (first || grown) fit();
+}
+
+// ---- Zoom ----
+function setZoom(z, center) {
+  const w = $("wrap"), oldW = mapSize * zoom;
+  const rx = center ? .5 : (w.scrollLeft + w.clientWidth / 2) / oldW, ry = center ? .5 : (w.scrollTop + w.clientHeight / 2) / oldW;
+  zoom = Math.min(2.5, Math.max(0.1, z));
+  const nw = mapSize * zoom, st = $("stage");
+  st.style.width = st.style.height = nw + "px";
+  $("map").style.transform = `scale(${zoom})`;
+  w.scrollLeft = rx * nw - w.clientWidth / 2; w.scrollTop = ry * nw - w.clientHeight / 2;
+}
+function fit() { const w = $("wrap"); setZoom(Math.min(1, Math.min(w.clientWidth, w.clientHeight) / mapSize), true); }
+$("zin").onclick = () => setZoom(zoom * 1.25);
+$("zout").onclick = () => setZoom(zoom / 1.25);
+$("zfit").onclick = fit;
+$("wrap").addEventListener("wheel", e => { if (e.ctrlKey) { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 0.9)); } }, { passive:false });
+
+// ---- Drawer with skins & sidekicks ----
+function cardHTML(it) {
+  const [name, icon, link] = it;
+  const href = link || "https://fortnite.gg/cosmetics?q=" + encodeURIComponent(name);
+  const pic = icon ? `<img src="${icon}" alt="${name}" loading="lazy">` : `<div class="ph">${name[0]}</div>`;
+  return `<a class="card" href="${href}" target="_blank" rel="noopener">${pic}<div>${name}</div></a>`;
+}
+function section(title, list) {
+  return `<h3>${title} (${list.length})</h3>` + (list.length
+    ? `<div class="grid">${list.map(cardHTML).join("")}</div>` : `<div class="empty">None yet</div>`);
+}
+function openFranchise(f) {
+  const d = $("drawer");
+  d.innerHTML = `<button id="close">×</button>
+    <div class="hd"><div class="node" id="dimg" style="--c:${TAGS[f.tag]}"></div>
+    <div><b style="font-size:20px">${f.name}</b><br><span class="tag" style="background:${TAGS[f.tag]}">${f.tag}</span></div></div>
+    ${section("Skins", f.skins)}${section("Sidekicks", f.sidekicks)}`;
+  fillImage($("dimg"), f);
+  $("close").onclick = () => d.classList.remove("open");
+  d.classList.add("open");
+}
+
+// ---- Tag filter chips ----
+Object.keys(TAGS).forEach(t => {
+  const b = document.createElement("button");
+  b.className = "chip"; b.textContent = t; b.style.setProperty("--c", TAGS[t]);
+  b.onclick = () => { activeTags.has(t) ? activeTags.delete(t) : activeTags.add(t); b.classList.toggle("on"); applyFilter(); };
+  $("chips").appendChild(b);
+});
+
+// ---- Search (franchises + characters + sidekicks) ----
+function applyFilter() {
+  const q = $("search").value.trim().toLowerCase(), hits = [];
+  FRANCHISES.forEach(f => {
+    const items = [...f.skins.map(s => ({ s, kind:"Skin" })), ...f.sidekicks.map(s => ({ s, kind:"Sidekick" }))];
+    const itemHits = q ? items.filter(o => o.s[0].toLowerCase().includes(q)) : [];
+    const nameHit = q && f.name.toLowerCase().includes(q);
+    const tagOk = !activeTags.size || activeTags.has(f.tag);
+    const match = tagOk && (!q || nameHit || itemHits.length);
+    f._el.classList.toggle("dim", !match); f._line.style.opacity = match ? 1 : .1;
+    if (tagOk && nameHit) hits.push({ label:f.name, sub:"Franchise", f });
+    if (tagOk) itemHits.forEach(o => hits.push({ label:o.s[0], sub:`${o.kind} · ${f.name}`, f }));
+  });
+  const r = $("results");
+  r.innerHTML = ""; r.style.display = q && hits.length && view === "map" ? "block" : "none";
+  if (view === "list") renderList();
+  hits.slice(0, 30).forEach(h => {
+    const row = document.createElement("div");
+    row.innerHTML = `${h.label} <small>${h.sub}</small>`;
+    row.onclick = () => { r.style.display = "none"; openFranchise(h.f); };
+    r.appendChild(row);
+  });
+}
+$("search").addEventListener("input", applyFilter);
+
+// Drag the empty background to pan
+const wrap = $("wrap");
+wrap.addEventListener("pointerdown", e => {
+  const sx = e.clientX, sy = e.clientY, sl = wrap.scrollLeft, st = wrap.scrollTop;
+  const mv = ev => { wrap.scrollLeft = sl - (ev.clientX - sx); wrap.scrollTop = st - (ev.clientY - sy); };
+  const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); };
+  addEventListener("pointermove", mv); addEventListener("pointerup", up);
+});
+
+// ---- Characters list view ----
+function renderList() {
+  const q = $("search").value.trim().toLowerCase(), ty = $("ltype").value, mode = $("sort").value, items = [];
+  FRANCHISES.forEach(f => {
+    if (activeTags.size && !activeTags.has(f.tag)) return;
+    [["Skin", f.skins], ["Sidekick", f.sidekicks]].forEach(([kind, arr]) => {
+      if (ty !== "all" && ty !== kind) return;
+      arr.forEach(s => {
+        if (q && !s[0].toLowerCase().includes(q) && !f.name.toLowerCase().includes(q)) return;
+        items.push({ name:s[0], icon:s[1], link:s[2], kind, f });
+      });
+    });
+  });
+  const cmpS = (x, y) => x.localeCompare(y, undefined, { sensitivity:"base", numeric:true });
+  const byN = (a, b) => cmpS(a.name, b.name), byF = (a, b) => cmpS(a.f.name, b.f.name) || byN(a, b);
+  const tagI = t => Object.keys(TAGS).indexOf(t);
+  const sorts = {
+    az:byN, za:(a, b) => byN(b, a), fa:byF, fz:(a, b) => cmpS(b.f.name, a.f.name) || byN(a, b),
+    tag:(a, b) => tagI(a.f.tag) - tagI(b.f.tag) || byF(a, b),
+    kind:(a, b) => (a.kind === b.kind ? 0 : a.kind === "Skin" ? -1 : 1) || byN(a, b)
+  };
+  if (mode === "rand") { for (let n = items.length - 1; n > 0; n--) { const m = Math.floor(Math.random() * (n + 1)); [items[n], items[m]] = [items[m], items[n]]; } }
+  else items.sort(sorts[mode]);
+  $("count").textContent = items.length + " results";
+  const g = $("lgrid"), frag = document.createDocumentFragment(); g.textContent = "";
+  items.forEach(it => {
+    const card = document.createElement("div"); card.className = "card li"; card.style.setProperty("--c", TAGS[it.f.tag]);
+    const a = document.createElement("a");
+    a.href = it.link || "https://fortnite.gg/cosmetics?q=" + encodeURIComponent(it.name); a.target = "_blank"; a.rel = "noopener";
+    const ph = document.createElement("div"); ph.className = "ph"; ph.textContent = it.name[0];
+    if (it.icon) { const im = new Image(); im.loading = "lazy"; im.alt = it.name; im.src = it.icon; im.onerror = () => im.replaceWith(ph); a.append(im); } else a.append(ph);
+    const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = it.name; a.append(nm);
+    const fr = document.createElement("button"); fr.className = "fr"; fr.textContent = it.f.name; fr.title = it.f.name + " · " + it.f.tag; fr.onclick = () => openFranchise(it.f);
+    const kd = document.createElement("small"); kd.textContent = it.kind;
+    card.append(a, fr, kd); frag.append(card);
+  });
+  g.append(frag);
+}
+function setView(v) {
+  view = v;
+  $("wrap").style.display = v === "map" ? "" : "none"; $("zoom").style.display = v === "map" ? "" : "none";
+  $("listview").style.display = v === "list" ? "block" : "none";
+  $("vmap").classList.toggle("on", v === "map"); $("vlist").classList.toggle("on", v === "list");
+  applyFilter(); if (v === "map") fit();
+}
+$("vmap").onclick = () => setView("map"); $("vlist").onclick = () => setView("list");
+$("sort").onchange = $("ltype").onchange = renderList;
+
+build(); applyFilter();
+</script>
+</body>
+</html>
