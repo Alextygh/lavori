@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Categories</title>
+<link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--ink:#1d3a8a;--red:#c8243b;--paper:#fbfcff;--grid:#cfdcf2;--ok:#17734a}
+*{box-sizing:border-box}
+body{margin:0;padding:20px;color:var(--ink);font:18px/1.4 'Patrick Hand',cursive;background:var(--paper) linear-gradient(var(--grid) 1px,transparent 1px) 0 0/24px 24px;background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px)}
+main{max-width:900px;margin:auto;text-align:center}
+h1{font-size:2.4rem;margin:.2em 0}
+input,button,textarea{font:inherit;color:var(--ink);border:2px solid var(--ink);border-radius:6px;padding:10px 14px;background:#fff}
+input{width:100%}
+button{cursor:pointer;background:var(--ink);color:#fff;margin:6px}
+button.alt{background:#fff;color:var(--ink)}
+button:disabled{opacity:.4;cursor:default}
+.big{font-size:min(45vw,16rem);line-height:1;color:var(--red)}
+.time{font-size:5rem}
+.code{font-size:4rem;letter-spacing:.2em}
+#qr{display:inline-block;background:#fff;padding:12px}
+.chip{display:inline-block;background:#fff;border:2px solid var(--ink);border-radius:30px;padding:6px 16px;margin:4px}
+.chip.ready{border-color:var(--ok);color:var(--ok)}
+.chip.off{opacity:.4}
+label{display:block;text-align:left;margin:10px 0}
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:#fff}
+td,th{border:1px solid var(--ink);padding:6px 8px}
+td.a{cursor:pointer}
+td.no{color:var(--red);text-decoration:line-through}
+.err{color:var(--red)}
+button.sel{background:var(--red);color:#fff}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const $=s=>document.querySelector(s);
+const app=$('#app');
+const PREFIX='alextygh-ncc-';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+
+function home(msg=''){
+  const code=new URLSearchParams(location.search).get('join')||'';
+  app.innerHTML=`<h1>Categories</h1><p class="err">${esc(msg)}</p>
+  <input id="name" maxlength="14" placeholder="Your name">
+  <label><input id="code" inputmode="numeric" maxlength="4" placeholder="4-digit code" value="${esc(code)}"></label>
+  <button id="join">Join game</button>
+  ${code?'':'<p>Or use this device as the main screen</p><button class="alt" id="host">Create game</button>'}`;
+  $('#join').onclick=()=>{
+    const n=$('#name').value.trim(),c=$('#code').value.trim();
+    if(!n||!/^\d{4}$/.test(c)) return alert('Enter your name and the 4-digit code.');
+    join(n,c);
+  };
+  if($('#host')) $('#host').onclick=host;
+}
+
+/* ---------- HOST ---------- */
+function host(){
+  let code,peer,players=[],phase='lobby',letter='',round=0,left=0,timer,used=[];
+  let cats=['Names','Things','Cities','Animals','Fruit and veg'],secs=90;
+  const online=()=>players.filter(p=>p.on);
+
+  function open(){
+    code=String(Math.floor(1000+Math.random()*9000));
+    peer=new Peer(PREFIX+code);
+    peer.on('open',draw);
+    peer.on('error',e=>{
+      if(e.type==='unavailable-id'){peer.destroy();open();}
+      else if(phase==='lobby') app.innerHTML='<p class="err">Connection failed. Reload the page.</p>';
+    });
+    peer.on('disconnected',()=>{if(!peer.destroyed)peer.reconnect();});
+    peer.on('connection',c=>c.on('data',m=>receive(c,m)));
+  }
+
+  function receive(c,m){
+    let p=players.find(x=>x.conn===c);
+    if(m.t==='join'){
+      const name=String(m.name).slice(0,14);
+      p=players.find(x=>norm(x.name)===norm(name));
+      if(p&&p.on) return c.send({t:'no',why:'Name already taken.'});
+      if(!p){
+        if(players.length>=8) return c.send({t:'no',why:'Game full (8 players max).'});
+        p={name,score:0,pts:0,ok:[],votes:[],group:[],ready:false,answers:[]};players.push(p);
+      }
+      p.conn=c;p.on=true;p.seen=Date.now();
+      sync(p);draw();return;
+    }
+    if(!p) return m.t==='ping'?c.send({t:'no',why:'Connection lost. Rejoin with your name.'}):undefined;
+    p.seen=Date.now();
+    if(!p.on){p.on=true;sync(p);draw();}
+    if(m.t==='ready'&&(phase==='lobby'||phase==='board')){
+      p.ready=true;draw();sync(p);
+      if(online().length>1&&online().every(x=>x.ready)) start();
+    }
+    if(m.t==='ans'&&phase==='play'&&m.round===round) p.answers=cats.map((_,i)=>String(m.a[i]||'').slice(0,30));
+    if(m.t==='stop'&&phase==='play'&&m.round===round) end(p.name);
+    if(m.t==='vote'&&phase==='vote'&&m.i===vi){
+      const t=players[m.id];
+      if(t&&t!==p&&t.ok[vi]){t.votes[vi][p.name]=!!m.v;sync(p);draw();checkVotes();}
+    }
+  }
+
+  function sync(p){
+    const vote=phase==='vote'?{i:vi,cat:cats[vi],items:cands().map(t=>({id:players.indexOf(t),name:t.name,text:t.answers[vi],own:t===p,mine:t.votes[vi][p.name]??null}))}:null;
+    if(p.on&&p.conn.open) p.conn.send({t:'state',phase,cats,round,letter,vote,ready:p.ready,score:p.score,answers:p.answers});
+  }
+  const syncAll=()=>players.forEach(sync);
+
+  setInterval(()=>{
+    let changed=false;
+    players.forEach(p=>{if(p.on&&Date.now()-p.seen>9000){p.on=false;changed=true;}});
+    if(changed){if(phase==='lobby')players=players.filter(p=>p.on);draw();checkVotes();}
+  },3000);
+
+  function start(){
+    if(phase==='play') return;
+    let pool=[...'ABCDEFGHIJKLMNOPRSTUVW'].filter(l=>!used.includes(l));
+    if(!pool.length){used=[];pool=[...'ABCDEFGHIJKLMNOPRSTUVW'];}
+    letter=pool[Math.floor(Math.random()*pool.length)];used.push(letter);
+    phase='play';round++;left=secs;
+    players.forEach(p=>{p.ready=false;p.answers=[];});
+    syncAll();draw();
+    const endAt=Date.now()+secs*1000;
+    timer=setInterval(()=>{
+      left=Math.max(0,Math.ceil((endAt-Date.now())/1000));
+      if($('#time')) $('#time').textContent=left;
+      if(!left) end();
+    },250);
+  }
+
+  let stopper='',vi=0,sel=null;
+  function end(who=''){
+    clearInterval(timer);stopper=who;vi=-1;sel=null;
+    players.forEach(p=>{
+      p.ok=cats.map((_,i)=>norm(p.answers[i]||'').startsWith(letter.toLowerCase()));
+      p.votes=cats.map(()=>({}));p.group=cats.map((_,i)=>norm(p.answers[i]||''));p.pts=0;
+    });
+    nextCat();
+  }
+  const cands=()=>players.filter(p=>p.ok[vi]);
+  function nextCat(){
+    do vi++; while(vi<cats.length&&!cands().length);
+    phase=vi<cats.length?'vote':'group';syncAll();draw();
+  }
+  function closeVote(){
+    cands().forEach(p=>{const v=Object.values(p.votes[vi]),yes=v.filter(Boolean).length;p.ok[vi]=yes>v.length-yes;});
+    nextCat();
+  }
+  function checkVotes(){
+    if(phase!=='vote'||!online().length) return;
+    if(cands().every(t=>online().every(v=>v===t||v.name in t.votes[vi]))) closeVote();
+  }
+
+  // 20: only valid answer in the category, 10: unique, 5: shared, 0: empty or voted out
+  function score(){
+    players.forEach(p=>p.pts=0);
+    cats.forEach((_,i)=>{
+      const valid=players.filter(p=>p.ok[i]);
+      valid.forEach(p=>{
+        const same=valid.filter(q=>q.group[i]===p.group[i]).length;
+        p.pts+=valid.length===1?20:same>1?5:10;
+      });
+    });
+    players.forEach(p=>p.score+=p.pts);
+    phase='board';syncAll();draw();
+  }
+
+  const chips=()=>players.map(p=>`<span class="chip ${p.ready?'ready':''} ${p.on?'':'off'}">${esc(p.name)}${p.ready?' ✓':''}</span>`).join('')||'<p>Waiting for players…</p>';
+
+  function draw(){
+    if(phase==='lobby'){
+      // keep the host's settings if they are being edited
+      if($('#cats')){$('#list').innerHTML=chips();$('#count').textContent=players.length;$('#go').disabled=!players.length;return;}
+      const url=location.origin+location.pathname+'?join='+code;
+      app.innerHTML=`<h1>Categories</h1><div id="qr"></div><div class="code">${code}</div>
+      <p><span id="count">${players.length}</span>/8 players</p><div id="list">${chips()}</div>
+      <label>Categories (separated by commas)<input id="cats" value="${esc(cats.join(', '))}"></label>
+      <label>Seconds per turn<input id="secs" type="number" min="20" max="600" value="${secs}"></label>
+      <button id="go" ${players.length?'':'disabled'}>Start</button>`;
+      new QRCode($('#qr'),{text:url,width:220,height:220});
+      $('#cats').onchange=e=>{const l=e.target.value.split(',').map(s=>s.trim()).filter(Boolean).slice(0,8);if(l.length){cats=l;syncAll();}};
+      $('#secs').onchange=e=>{secs=Math.min(600,Math.max(20,+e.target.value||90));};
+      $('#go').onclick=start;
+    } else if(phase==='play'){
+      app.innerHTML=`<div class="big">${letter}</div><div class="time" id="time">${left}</div><div>${chips()}</div><p>Code ${code}</p><button class="alt" id="end">End turn</button>`;
+      $('#end').onclick=()=>end();
+    } else if(phase==='vote'){
+      app.innerHTML=`<h1>${esc(cats[vi])} with ${letter}</h1>${stopper?`<p>${esc(stopper)} said stop!</p>`:''}<p>Vote on your phones. A tie doesn't count.</p>
+      ${cands().map(p=>{const v=Object.values(p.votes[vi]),y=v.filter(Boolean).length;return `<p class="chip">${esc(p.name)}: <b>${esc(p.answers[vi])}</b> (👍 ${y} 👎 ${v.length-y})</p>`;}).join('<br>')}
+      <br><button id="next">Close voting</button>`;
+      $('#next').onclick=closeVote;
+    } else if(phase==='group'){
+      app.innerHTML=`<h1>Shared answers</h1><p>Tap two answers that are the same to group them. Tap one twice to separate it. Grouped answers share a number.</p>
+      ${cats.map((c,i)=>{const valid=players.filter(p=>p.ok[i]),keys=valid.map(p=>p.group[i]),shared=[...new Set(keys.filter((k,n)=>keys.indexOf(k)!==n))];
+        return `<h2>${esc(c)}</h2>${valid.map(p=>{const g=shared.indexOf(p.group[i])+1,n=players.indexOf(p);return `<button class="alt g ${sel&&sel.n===n&&sel.i===i?'sel':''}" data-n="${n}" data-i="${i}">${esc(p.answers[i])} (${esc(p.name)})${g?' ['+g+']':''}</button>`;}).join('')||'<p>No valid answers</p>'}`;}).join('')}
+      <br><button id="done">Show leaderboard</button>`;
+      app.querySelectorAll('.g').forEach(b=>b.onclick=()=>{
+        const n=+b.dataset.n,i=+b.dataset.i,p=players[n];
+        if(!sel||sel.i!==i) sel={n,i};
+        else{
+          if(sel.n===n) p.group[i]='solo'+n;
+          else{const from=p.group[i],to=players[sel.n].group[i];players.forEach(q=>{if(q.group[i]===from)q.group[i]=to;});}
+          sel=null;
+        }
+        draw();
+      });
+      $('#done').onclick=score;
+    } else {
+      app.innerHTML=`<h1>Leaderboard</h1><table><tr><th>#</th><th>Player</th><th>This turn</th><th>Total</th></tr>
+      ${[...players].sort((a,b)=>b.score-a.score).map((p,n,r)=>`<tr><td>${r.findIndex(q=>q.score===p.score)+1}</td><td>${esc(p.name)}</td><td>+${p.pts}</td><td><b>${p.score}</b></td></tr>`).join('')}
+      </table><div>${chips()}</div><button id="go">Next letter</button>`;
+      $('#go').onclick=start;
+    }
+  }
+  app.innerHTML='<p>Creating the game…</p>';
+  open();
+}
+
+/* ---------- PLAYER ---------- */
+function join(name,code){
+  app.innerHTML='<p>Connecting…</p>';
+  const peer=new Peer();
+  let conn,shown='',dead=false,ping;
+  const fail=why=>{if(dead)return;dead=true;clearInterval(ping);peer.destroy();home(why);};
+  const timeout=setTimeout(()=>fail('Game not found. Check the code.'),12000);
+  peer.on('error',()=>fail('Game not found or connection failed.'));
+  peer.on('open',()=>{
+    conn=peer.connect(PREFIX+code,{reliable:true});
+    conn.on('open',()=>{conn.send({t:'join',name});ping=setInterval(()=>conn.send({t:'ping'}),3000);});
+    conn.on('close',()=>fail('Connection lost. Rejoin with the same name.'));
+    conn.on('data',m=>{
+      clearTimeout(timeout);
+      if(m.t==='no') return fail(m.why);
+      render(m);
+    });
+  });
+
+  function render(s){
+    const key=JSON.stringify([s.phase,s.round,s.ready,s.score,s.cats,s.vote]);
+    if(key===shown) return;
+    shown=key;
+    if(s.phase==='play'){
+      app.innerHTML=`<p><b>${esc(name)}</b>, watch the main screen for the letter and time.</p>
+      ${s.cats.map((c,i)=>`<label>${esc(c)}<input class="f" autocomplete="off" maxlength="30" value="${esc(s.answers[i]||'')}"></label>`).join('')}
+      <button id="stop" disabled>Stop!</button>`;
+      const f=[...app.querySelectorAll('.f')];
+      const send=()=>{
+        conn.send({t:'ans',round:s.round,a:f.map(x=>x.value)});
+        $('#stop').disabled=!f.every(x=>norm(x.value).startsWith(s.letter.toLowerCase()));
+      };
+      f.forEach(x=>x.oninput=send);send();
+      $('#stop').onclick=()=>conn.send({t:'stop',round:s.round});
+    } else if(s.phase==='vote'){
+      app.innerHTML=`<h1>${esc(s.vote.cat)}</h1>${s.vote.items.map(t=>`<p>${esc(t.name)}: <b>${esc(t.text)}</b><br>${t.own?'Your answer':`<button class="${t.mine===true?'':'alt'}" data-id="${t.id}" data-v="1">Counts</button><button class="${t.mine===false?'':'alt'}" data-id="${t.id}" data-v="">Doesn't count</button>`}</p>`).join('')}`;
+      app.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>conn.send({t:'vote',i:s.vote.i,id:+b.dataset.id,v:!!b.dataset.v}));
+    } else if(s.phase==='group'){
+      app.innerHTML='<p>Check the main screen while shared answers are grouped.</p>';
+    } else {
+      app.innerHTML=`<h1>${esc(name)}</h1><p>${s.phase==='board'?'You have '+s.score+' points.':"You're in!"}</p>
+      <button id="ready" ${s.ready?'disabled':''}>${s.ready?'Ready ✓':"I'm ready"}</button>`;
+      $('#ready').onclick=()=>conn.send({t:'ready'});
+    }
+  }
+}
+home();
+</script>
+</body>
+</html>
