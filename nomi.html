@@ -8,31 +8,41 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
-:root{--ink:#1d3a8a;--red:#c8243b;--paper:#fbfcff;--grid:#cfdcf2;--ok:#17734a}
+:root{--ink:#1d3a8a;--red:#d7263d;--y:#fff176;--p:#ffc1dc;--g:#c5f2a4;--b:#bfe6ff;--wob:255px 15px 225px 15px/15px 225px 15px 255px}
 *{box-sizing:border-box}
-body{margin:0;padding:20px;color:var(--ink);font:18px/1.4 'Patrick Hand',cursive;background:var(--paper) linear-gradient(var(--grid) 1px,transparent 1px) 0 0/24px 24px;background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px)}
-main{max-width:900px;margin:auto;text-align:center}
-h1{font-size:2.4rem;margin:.2em 0}
-input,button,textarea{font:inherit;color:var(--ink);border:2px solid var(--ink);border-radius:6px;padding:10px 14px;background:#fff}
-input{width:100%}
-button{cursor:pointer;background:var(--ink);color:#fff;margin:6px}
-button.alt{background:#fff;color:var(--ink)}
-button:disabled{opacity:.4;cursor:default}
-.big{font-size:min(45vw,16rem);line-height:1;color:var(--red)}
-.time{font-size:5rem}
-.code{font-size:4rem;letter-spacing:.2em}
-#qr{display:inline-block;background:#fff;padding:12px}
-.chip{display:inline-block;background:#fff;border:2px solid var(--ink);border-radius:30px;padding:6px 16px;margin:4px}
-.chip.ready{border-color:var(--ok);color:var(--ok)}
-.chip.off{opacity:.4}
-label{display:block;text-align:left;margin:10px 0}
-.wrap{overflow-x:auto}
-table{width:100%;border-collapse:collapse;background:#fff}
-td,th{border:1px solid var(--ink);padding:6px 8px}
-td.a{cursor:pointer}
-td.no{color:var(--red);text-decoration:line-through}
-.err{color:var(--red)}
+body{margin:0;padding:18px 14px 18px 44px;min-height:100vh;font:21px/1.4 'Patrick Hand',cursive;color:var(--ink);background-color:#fbfcff;background-image:linear-gradient(90deg,transparent 30px,#ee8a96 30px,#ee8a96 32px,transparent 32px),linear-gradient(#cfdcf2 1px,transparent 1px),linear-gradient(90deg,#cfdcf2 1px,transparent 1px);background-size:100% 100%,24px 24px,24px 24px}
+main{max-width:760px;margin:auto;text-align:center}
+h1{font-size:2.6rem;margin:.1em 0;transform:rotate(-1.5deg);text-decoration:underline wavy var(--red) 3px;text-underline-offset:8px}
+h2{display:inline-block;background:linear-gradient(transparent 50%,var(--y) 50%);padding:0 10px;margin:.6em 0 0}
+input,button{font:inherit;color:var(--ink);border:3px solid var(--ink);border-radius:var(--wob);padding:10px 18px;background:#fff}
+input{width:100%;margin:6px 0;text-align:center}
+button{margin:6px;cursor:pointer;background:var(--y);box-shadow:3px 4px 0 var(--ink);transition:transform .15s}
+button:hover:enabled{transform:rotate(-2deg) scale(1.04)}
+button:active{box-shadow:0 0 0 var(--ink);translate:3px 4px}
+button.alt{background:#fff}
+button:disabled{opacity:.4}
+button.huge{width:100%;font-size:1.6rem}
+.big{display:inline-block;min-width:1.3em;font-size:min(45vw,15rem);line-height:1.15;color:var(--red);border:6px solid var(--red);border-radius:50% 45% 52% 48%;transform:rotate(-4deg);animation:pop .7s}
+.time{font-size:5rem}.low{color:var(--red);animation:beat 1s infinite}
+.code{font-size:4.2rem;letter-spacing:.2em;color:var(--red)}
+#qr{display:inline-block;background:#fff;padding:14px;border:3px solid var(--ink);box-shadow:5px 6px 0 #0002;transform:rotate(2deg)}
+.chip,.card,.row{background:var(--y);box-shadow:3px 4px 6px #0003;animation:pop .5s}
+.chip{display:inline-block;padding:8px 16px;margin:6px;rotate:-2deg}
+.chip:nth-child(even){background:var(--p);rotate:2deg}.chip:nth-child(3n){background:var(--b)}
+.chip.ready{background:var(--g)}.chip.off{opacity:.4}
+.card{position:relative;padding:18px 10px 10px;margin:20px auto;max-width:420px;rotate:-1deg}
+.card:nth-of-type(even){background:var(--b);rotate:1deg}
+.card::before{content:"";position:absolute;top:-10px;left:calc(50% - 40px);width:80px;height:22px;background:#d9c89a99;rotate:-3deg}
+.card b{display:block;font-size:2rem}
+.row{display:flex;align-items:center;gap:10px;padding:10px 16px;margin:10px 0;background:#fff;border:3px solid var(--ink);border-radius:var(--wob)}
+.row span{flex:1;text-align:left}.row:first-of-type{background:var(--y);font-size:1.4em}
+button.g1{background:var(--g)}button.g2{background:var(--p)}button.g3{background:var(--b)}button.g4{background:#ffd5a1}
 button.sel{background:var(--red);color:#fff}
+.err{color:var(--red)}
+.confetti{position:fixed;top:-30px;font-size:28px;pointer-events:none;animation:fall 3s linear forwards}
+@keyframes pop{from{transform:scale(.3)}60%{transform:scale(1.1)}}
+@keyframes beat{50%{transform:scale(1.2)}}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
 </style>
 </head>
 <body>
@@ -42,15 +52,17 @@ const $=s=>document.querySelector(s);
 const app=$('#app');
 const PREFIX='alextygh-ncc-';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const face=i=>['🦊','🐸','🐼','🦄','🐙','🐯','🐵','🐧'][i];
+const party=()=>{for(let i=0;i<40;i++){const c=document.createElement('span');c.className='confetti';c.textContent='✏⭐📎✨'.match(/./gu)[i%4];c.style.left=Math.random()*100+'vw';c.style.animationDelay=Math.random()+'s';document.body.append(c);setTimeout(()=>c.remove(),4500);}};
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
 
 function home(msg=''){
   const code=new URLSearchParams(location.search).get('join')||'';
-  app.innerHTML=`<h1>Categories</h1><p class="err">${esc(msg)}</p>
+  app.innerHTML=`<h1>✏️ Categories</h1><p class="err">${esc(msg)}</p>
   <input id="name" maxlength="14" placeholder="Your name">
-  <label><input id="code" inputmode="numeric" maxlength="4" placeholder="4-digit code" value="${esc(code)}"></label>
-  <button id="join">Join game</button>
-  ${code?'':'<p>Or use this device as the main screen</p><button class="alt" id="host">Create game</button>'}`;
+  <input id="code" inputmode="numeric" maxlength="4" placeholder="4-digit code" value="${esc(code)}" ${code?'hidden':''}>
+  <button class="huge" id="join">Join 🚀</button>
+  ${code?'':'<button class="alt" id="host">📺 Make this the main screen</button>'}`;
   $('#join').onclick=()=>{
     const n=$('#name').value.trim(),c=$('#code').value.trim();
     if(!n||!/^\d{4}$/.test(c)) return alert('Enter your name and the 4-digit code.');
@@ -128,7 +140,7 @@ function host(){
     const endAt=Date.now()+secs*1000;
     timer=setInterval(()=>{
       left=Math.max(0,Math.ceil((endAt-Date.now())/1000));
-      if($('#time')) $('#time').textContent=left;
+      if($('#time')){$('#time').textContent=left;$('#time').classList.toggle('low',left<=10);}
       if(!left) end();
     },250);
   }
@@ -143,8 +155,10 @@ function host(){
     nextCat();
   }
   const cands=()=>players.filter(p=>p.ok[vi]);
+  const groupable=i=>new Set(players.filter(p=>p.ok[i]).map(p=>p.group[i])).size>1;
   function nextCat(){
     do vi++; while(vi<cats.length&&!cands().length);
+    if(vi>=cats.length&&!cats.some((_,i)=>groupable(i))) return score();
     phase=vi<cats.length?'vote':'group';syncAll();draw();
   }
   function closeVote(){
@@ -167,21 +181,20 @@ function host(){
       });
     });
     players.forEach(p=>p.score+=p.pts);
-    phase='board';syncAll();draw();
+    phase='board';syncAll();draw();party();
   }
 
-  const chips=()=>players.map(p=>`<span class="chip ${p.ready?'ready':''} ${p.on?'':'off'}">${esc(p.name)}${p.ready?' ✓':''}</span>`).join('')||'<p>Waiting for players…</p>';
+  const chips=()=>players.map(p=>`<span class="chip ${p.ready?'ready':''} ${p.on?'':'off'}">${face(players.indexOf(p))} ${esc(p.name)}${p.ready?' ✓':''}</span>`).join('')||'<p>Waiting for players…</p>';
 
   function draw(){
     if(phase==='lobby'){
       // keep the host's settings if they are being edited
       if($('#cats')){$('#list').innerHTML=chips();$('#count').textContent=players.length;$('#go').disabled=!players.length;return;}
       const url=location.origin+location.pathname+'?join='+code;
-      app.innerHTML=`<h1>Categories</h1><div id="qr"></div><div class="code">${code}</div>
+      app.innerHTML=`<h1>Categories</h1><p>Scan to join 📱</p><div id="qr"></div><div class="code">${code}</div>
       <p><span id="count">${players.length}</span>/8 players</p><div id="list">${chips()}</div>
-      <label>Categories (separated by commas)<input id="cats" value="${esc(cats.join(', '))}"></label>
-      <label>Seconds per turn<input id="secs" type="number" min="20" max="600" value="${secs}"></label>
-      <button id="go" ${players.length?'':'disabled'}>Start</button>`;
+      <button class="huge" id="go" ${players.length?'':'disabled'}>▶ Start</button>
+      <details><summary>⚙️ Settings</summary>Categories<input id="cats" value="${esc(cats.join(', '))}">Seconds per turn<input id="secs" type="number" min="20" max="600" value="${secs}"></details>`;
       new QRCode($('#qr'),{text:url,width:220,height:220});
       $('#cats').onchange=e=>{const l=e.target.value.split(',').map(s=>s.trim()).filter(Boolean).slice(0,8);if(l.length){cats=l;syncAll();}};
       $('#secs').onchange=e=>{secs=Math.min(600,Math.max(20,+e.target.value||90));};
@@ -190,15 +203,15 @@ function host(){
       app.innerHTML=`<div class="big">${letter}</div><div class="time" id="time">${left}</div><div>${chips()}</div><p>Code ${code}</p><button class="alt" id="end">End turn</button>`;
       $('#end').onclick=()=>end();
     } else if(phase==='vote'){
-      app.innerHTML=`<h1>${esc(cats[vi])} with ${letter}</h1>${stopper?`<p>${esc(stopper)} said stop!</p>`:''}<p>Vote on your phones. A tie doesn't count.</p>
-      ${cands().map(p=>{const v=Object.values(p.votes[vi]),y=v.filter(Boolean).length;return `<p class="chip">${esc(p.name)}: <b>${esc(p.answers[vi])}</b> (👍 ${y} 👎 ${v.length-y})</p>`;}).join('<br>')}
-      <br><button id="next">Close voting</button>`;
+      app.innerHTML=`<h1>${esc(cats[vi])}</h1><p>📱 Vote on your phones!</p>
+      ${cands().map(p=>{const v=Object.values(p.votes[vi]),y=v.filter(Boolean).length;return `<div class="card">${face(players.indexOf(p))} ${esc(p.name)}<b>${esc(p.answers[vi])}</b>👍 ${y} &nbsp; 👎 ${v.length-y}</div>`;}).join('')}
+      <button class="alt" id="next">Skip waiting ⏭</button>`;
       $('#next').onclick=closeVote;
     } else if(phase==='group'){
-      app.innerHTML=`<h1>Shared answers</h1><p>Tap two answers that are the same to group them. Tap one twice to separate it. Grouped answers share a number.</p>
-      ${cats.map((c,i)=>{const valid=players.filter(p=>p.ok[i]),keys=valid.map(p=>p.group[i]),shared=[...new Set(keys.filter((k,n)=>keys.indexOf(k)!==n))];
-        return `<h2>${esc(c)}</h2>${valid.map(p=>{const g=shared.indexOf(p.group[i])+1,n=players.indexOf(p);return `<button class="alt g ${sel&&sel.n===n&&sel.i===i?'sel':''}" data-n="${n}" data-i="${i}">${esc(p.answers[i])} (${esc(p.name)})${g?' ['+g+']':''}</button>`;}).join('')||'<p>No valid answers</p>'}`;}).join('')}
-      <br><button id="done">Show leaderboard</button>`;
+      app.innerHTML=`<h1>Any twins? 👯</h1><p>Tap two answers that mean the same. No twins? Just continue.</p>
+      ${cats.map((c,i)=>{const valid=players.filter(p=>p.ok[i]);if(valid.length<2)return '';const keys=valid.map(p=>p.group[i]),shared=[...new Set(keys.filter((k,n)=>keys.indexOf(k)!==n))];
+        return `<h2>${esc(c)}</h2>${valid.map(p=>{const g=shared.indexOf(p.group[i])+1,n=players.indexOf(p);return `<button class="alt g ${g?'g'+g:''} ${sel&&sel.n===n&&sel.i===i?'sel':''}" data-n="${n}" data-i="${i}">${face(n)} ${esc(p.answers[i])}</button>`;}).join('')}`;}).join('')}
+      <br><button class="huge" id="done">🏆 Leaderboard</button>`;
       app.querySelectorAll('.g').forEach(b=>b.onclick=()=>{
         const n=+b.dataset.n,i=+b.dataset.i,p=players[n];
         if(!sel||sel.i!==i) sel={n,i};
@@ -211,9 +224,9 @@ function host(){
       });
       $('#done').onclick=score;
     } else {
-      app.innerHTML=`<h1>Leaderboard</h1><table><tr><th>#</th><th>Player</th><th>This turn</th><th>Total</th></tr>
-      ${[...players].sort((a,b)=>b.score-a.score).map((p,n,r)=>`<tr><td>${r.findIndex(q=>q.score===p.score)+1}</td><td>${esc(p.name)}</td><td>+${p.pts}</td><td><b>${p.score}</b></td></tr>`).join('')}
-      </table><div>${chips()}</div><button id="go">Next letter</button>`;
+      app.innerHTML=`<h1>🏆 Leaderboard</h1>
+      ${[...players].sort((a,b)=>b.score-a.score).map((p,n,r)=>{const k=r.findIndex(q=>q.score===p.score);return `<div class="row">${['🥇','🥈','🥉'][k]||k+1}<span>${face(players.indexOf(p))} ${esc(p.name)}</span><small>+${p.pts}</small><b>${p.score}</b></div>`;}).join('')}
+      <div>${chips()}</div><button class="huge" id="go">Next letter ▶</button>`;
       $('#go').onclick=start;
     }
   }
@@ -245,9 +258,9 @@ function join(name,code){
     if(key===shown) return;
     shown=key;
     if(s.phase==='play'){
-      app.innerHTML=`<p><b>${esc(name)}</b>, watch the main screen for the letter and time.</p>
+      app.innerHTML=`<p><b>${esc(name)}</b>, look at the big screen 👀</p>
       ${s.cats.map((c,i)=>`<label>${esc(c)}<input class="f" autocomplete="off" maxlength="30" value="${esc(s.answers[i]||'')}"></label>`).join('')}
-      <button id="stop" disabled>Stop!</button>`;
+      <button class="huge" id="stop" disabled>✋ STOP!</button>`;
       const f=[...app.querySelectorAll('.f')];
       const send=()=>{
         conn.send({t:'ans',round:s.round,a:f.map(x=>x.value)});
@@ -256,13 +269,13 @@ function join(name,code){
       f.forEach(x=>x.oninput=send);send();
       $('#stop').onclick=()=>conn.send({t:'stop',round:s.round});
     } else if(s.phase==='vote'){
-      app.innerHTML=`<h1>${esc(s.vote.cat)}</h1>${s.vote.items.map(t=>`<p>${esc(t.name)}: <b>${esc(t.text)}</b><br>${t.own?'Your answer':`<button class="${t.mine===true?'':'alt'}" data-id="${t.id}" data-v="1">Counts</button><button class="${t.mine===false?'':'alt'}" data-id="${t.id}" data-v="">Doesn't count</button>`}</p>`).join('')}`;
+      app.innerHTML=`<h1>${esc(s.vote.cat)}</h1><p>Does it count?</p>${s.vote.items.filter(t=>!t.own).map(t=>`<div class="card">${esc(t.name)}<b>${esc(t.text)}</b><button class="${t.mine===true?'sel':'alt'}" data-id="${t.id}" data-v="1">👍 Yes</button><button class="${t.mine===false?'sel':'alt'}" data-id="${t.id}" data-v="">👎 No</button></div>`).join('')||'<p>Others are judging you 👀</p>'}`;
       app.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>conn.send({t:'vote',i:s.vote.i,id:+b.dataset.id,v:!!b.dataset.v}));
     } else if(s.phase==='group'){
-      app.innerHTML='<p>Check the main screen while shared answers are grouped.</p>';
+      app.innerHTML='<p>👯 Hunting for twins on the big screen…</p>';
     } else {
       app.innerHTML=`<h1>${esc(name)}</h1><p>${s.phase==='board'?'You have '+s.score+' points.':"You're in!"}</p>
-      <button id="ready" ${s.ready?'disabled':''}>${s.ready?'Ready ✓':"I'm ready"}</button>`;
+      <button class="huge" id="ready" ${s.ready?'disabled':''}>${s.ready?'Ready ✓':"I'm ready"}</button>`;
       $('#ready').onclick=()=>conn.send({t:'ready'});
     }
   }
