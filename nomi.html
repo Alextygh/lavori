@@ -74,7 +74,7 @@ function home(msg=''){
 /* ---------- HOST ---------- */
 function host(){
   let code,peer,players=[],phase='lobby',letter='',round=0,left=0,timer,used=[];
-  let cats=['Names','Things','Cities','Animals','Fruit and veg'],secs=90;
+  let cats=['Names','Things','Cities','Animals','Fruit and veg'],secs=90,rounds=5,played=0,letters='ABCDEFGHIJKLMNOPRSTUVW';
   const online=()=>players.filter(p=>p.on);
 
   function open(){
@@ -119,7 +119,7 @@ function host(){
 
   function sync(p){
     const vote=phase==='vote'?{i:vi,cat:cats[vi],items:cands().map(t=>({id:players.indexOf(t),name:t.name,text:t.answers[vi],own:t===p,mine:t.votes[vi][p.name]??null}))}:null;
-    if(p.on&&p.conn.open) p.conn.send({t:'state',phase,cats,round,letter,vote,ready:p.ready,score:p.score,answers:p.answers});
+    if(p.on&&p.conn.open) p.conn.send({t:'state',phase,cats,round,letter,vote,over:played>=rounds,ready:p.ready,score:p.score,answers:p.answers});
   }
   const syncAll=()=>players.forEach(sync);
 
@@ -130,9 +130,10 @@ function host(){
   },3000);
 
   function start(){
-    if(phase==='play') return;
-    let pool=[...'ABCDEFGHIJKLMNOPRSTUVW'].filter(l=>!used.includes(l));
-    if(!pool.length){used=[];pool=[...'ABCDEFGHIJKLMNOPRSTUVW'];}
+    if(phase==='play'||played>=rounds) return;
+    played++;
+    let pool=[...letters].filter(l=>!used.includes(l));
+    if(!pool.length){used=[];pool=[...letters];}
     letter=pool[Math.floor(Math.random()*pool.length)];used.push(letter);
     phase='play';round++;left=secs;
     players.forEach(p=>{p.ready=false;p.answers=[];});
@@ -194,13 +195,15 @@ function host(){
       app.innerHTML=`<h1>Categories</h1><p>Scan to join 📱</p><div id="qr"></div><div class="code">${code}</div>
       <p><span id="count">${players.length}</span>/8 players</p><div id="list">${chips()}</div>
       <button class="huge" id="go" ${players.length?'':'disabled'}>▶ Start</button>
-      <details><summary>⚙️ Settings</summary>Categories<input id="cats" value="${esc(cats.join(', '))}">Seconds per turn<input id="secs" type="number" min="20" max="600" value="${secs}"></details>`;
+      <details><summary>⚙️ Settings</summary>Categories<input id="cats" value="${esc(cats.join(', '))}">Seconds per turn<input id="secs" type="number" min="20" max="600" value="${secs}">Number of rounds<input id="rounds" type="number" min="1" max="30" value="${rounds}">Letters that can appear<input id="letters" value="${letters}" autocapitalize="characters" autocomplete="off"></details>`;
       new QRCode($('#qr'),{text:url,width:220,height:220});
       $('#cats').onchange=e=>{const l=e.target.value.split(',').map(s=>s.trim()).filter(Boolean).slice(0,8);if(l.length){cats=l;syncAll();}};
       $('#secs').onchange=e=>{secs=Math.min(600,Math.max(20,+e.target.value||90));};
+      $('#rounds').onchange=e=>{rounds=Math.min(30,Math.max(1,Math.round(+e.target.value)||5));e.target.value=rounds;};
+      $('#letters').onchange=e=>{const l=[...new Set(e.target.value.toUpperCase().match(/[A-Z]/g)||[])].join('');if(l){letters=l;used=[];}e.target.value=letters;};
       $('#go').onclick=start;
     } else if(phase==='play'){
-      app.innerHTML=`<div class="big">${letter}</div><div class="time" id="time">${left}</div><div>${chips()}</div><p>Code ${code}</p><button class="alt" id="end">End turn</button>`;
+      app.innerHTML=`<p>Round ${played} of ${rounds}</p><div class="big">${letter}</div><div class="time" id="time">${left}</div><div>${chips()}</div><p>Code ${code}</p><button class="alt" id="end">End turn</button>`;
       $('#end').onclick=()=>end();
     } else if(phase==='vote'){
       app.innerHTML=`<h1>${esc(cats[vi])}</h1><p>📱 Vote on your phones!</p>
@@ -224,11 +227,17 @@ function host(){
       });
       $('#done').onclick=score;
     } else {
-      app.innerHTML=`<h1>🏆 Leaderboard</h1>
+      app.innerHTML=`<h1>${played<rounds?'🏆 Leaderboard':'🎉 Final results'}</h1><p>Round ${played} of ${rounds}</p>
       ${[...players].sort((a,b)=>b.score-a.score).map((p,n,r)=>{const k=r.findIndex(q=>q.score===p.score);return `<div class="row">${['🥇','🥈','🥉'][k]||k+1}<span>${face(players.indexOf(p))} ${esc(p.name)}</span><small>+${p.pts}</small><b>${p.score}</b></div>`;}).join('')}
-      <div>${chips()}</div><button class="huge" id="go">Next letter ▶</button>`;
-      $('#go').onclick=start;
+      <div>${chips()}</div><button class="huge" id="go">${played<rounds?'Next letter ▶':'🔁 New game'}</button>`;
+      $('#go').onclick=played<rounds?start:again;
     }
+  }
+  function again(){
+    phase='lobby';played=0;used=[];
+    players=players.filter(p=>p.on);
+    players.forEach(p=>{p.score=0;p.pts=0;p.ready=false;p.answers=[];});
+    syncAll();draw();
   }
   app.innerHTML='<p>Creating the game…</p>';
   open();
@@ -274,6 +283,7 @@ function join(name,code){
     } else if(s.phase==='group'){
       app.innerHTML='<p>👯 Hunting for twins on the big screen…</p>';
     } else {
+      if(s.phase==='board'&&s.over){app.innerHTML=`<h1>${esc(name)}</h1><p>Game over! You scored ${s.score} points 🎉</p>`;return;}
       app.innerHTML=`<h1>${esc(name)}</h1><p>${s.phase==='board'?'You have '+s.score+' points.':"You're in!"}</p>
       <button class="huge" id="ready" ${s.ready?'disabled':''}>${s.ready?'Ready ✓':"I'm ready"}</button>`;
       $('#ready').onclick=()=>conn.send({t:'ready'});
